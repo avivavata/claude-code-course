@@ -74,6 +74,30 @@ function charts(c, me) {
   <section class="col"><h2>${me ? 'השיאים שלך' : 'השיאים שלו'}</h2><div class="recs"><div><b>${s.longest}</b>דקות באימון הכי ארוך</div><div><b>${s.bestWeek}</b>דקות בשבוע הכי חזק</div><div><b>${s.best}</b>${s.best == 1 ? 'שבוע' : 'שבועות'} ברצף עם 2 אימונים ומעלה</div></div></section>`;
 }
 
+/* ---------- notifications: the card that offers them, and the settings ---------- */
+const HRS = { client: [[6, '6:00'], [12, '12:00'], [17, '17:00'], [20, '20:00']], coach: [[7, '7:00'], [8, '8:00'], [9, '9:00'], [20, '20:00']] };
+const bellOn = () => PUSH.on(K.id) && K.push.n > 0, later = () => SYNC.store.get('shvil-later-' + K.id) || { n: 0, at: 0 }, hour = () => HRS[MODE].find(h => h[0] == K.push.h)?.[1];
+/* where: 'card' = an offer near the top, until he answers. 'row' = one quiet line at the bottom, always. */
+function bell(where) {
+  if (!K?.push?.key || U.side != MODE) return ''; const on = bellOn(), l = later(), hide = l.n > 1 || now() - l.at < 7 * L.DAY, card = !on && !hide && !['no', 'old'].includes(PUSH.state());
+  if (where == 'card') return card ? `<section class="card bell"><div class="col tight"><h2>${ME ? 'רוצה שאזכיר לך?' : 'לדעת מיד כשלקוח מדווח?'}</h2><p>${ME ? 'תזכורת ביום אימון, והודעה כשהשבוע הבא מוכן. לא יותר מאחת ביום.' : 'התראה לטלפון על כל דיווח, וסיכום קצר בבוקר.'}</p></div><button class="dk" data-a="bell">${ME ? 'כן, תזכיר לי' : 'להפעיל התראות'}</button><button class="txt" data-a="bellNo">לא עכשיו</button></section>` : '';
+  return card ? '' : `<div class="item bellrow"><span><b>${on ? 'התראות דולקות' : 'התראות כבויות'}</b><small>${on ? (ME ? (K.push.h ? `תזכורת ביום אימון ב-${hour() || K.push.h + ':00'}` : 'רק כשהשבוע הבא מוכן') : (K.push.all ? 'על כל דיווח' : 'רק על מה שחשוב') + (K.push.h ? `, וסיכום ב-${hour() || K.push.h + ':00'}` : '')) : ME ? 'תזכורת ביום אימון, לא יותר מאחת ביום' : 'לדעת מיד כשלקוח מדווח'}</small></span><button data-a="${on ? 'bellSet' : 'bell'}">${on ? 'לשנות' : 'להפעיל'}</button></div>`;
+}
+const SHARE = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V3M8 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>', PLUS = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const APP = ME ? 'השביל שלי' : 'הלקוחות שלי', ol = l => `<ol class="st">${l.map((t, i) => `<li><i>${i + 1}</i><span>${t}</span></li>`).join('')}</ol>`;
+const HELP = {
+  home: () => `<h2>באייפון זה עובד מהמסך הבית</h2><p>עושים את זה פעם אחת, חצי דקה.</p>${ol([`לחץ על כפתור השיתוף ${SHARE}<br><small>לא רואה אותו? לחץ קודם על שלוש הנקודות ••• ליד הכתובת.</small>`, `תגלול ותבחר <b>הוספה למסך הבית</b> ${PLUS}`, 'לחץ <b>הוסף</b>.<br><small>אם מופיע מתג "פתיחה כאפליקציה", תשאיר אותו דולק.</small>', `תצא מהדפדפן, תפתח את האייקון החדש <b>"${APP}"</b>, ${ME ? 'ולחץ שם שוב על <b>כן, תזכיר לי</b>.' : 'תיכנס עם הקוד שלך, ולחץ שם שוב על <b>להפעיל התראות</b>.'}`])}`,
+  app: () => `<h2>צריך לפתוח בדפדפן</h2><p>העמוד נפתח עכשיו בתוך אפליקציה אחרת, ושם אי אפשר לקבל התראות.</p>${ol(['לחץ על שלוש הנקודות למעלה.', 'תבחר <b>פתיחה בדפדפן</b> או <b>פתיחה ב-Chrome</b>.', 'לחץ שם שוב על הכפתור של ההתראות.'])}`,
+  denied: () => `<h2>ההתראות חסומות בטלפון</h2><p>פעם לחצת "לא לאשר", אז רק אתה יכול לפתוח את זה.</p>${ol(PUSH.ios ? ['תפתח את <b>הגדרות</b> של האייפון.', 'לחץ <b>עדכונים</b> (Notifications).', `תבחר <b>"${APP}"</b>, ותדליק.`, 'תחזור לכאן ולחץ שוב.'] : ['לחץ על הסמל שליד הכתובת למעלה.', 'לחץ <b>הרשאות</b>, ואז <b>התראות</b>.', 'תבחר <b>אישור</b>, תחזור לכאן ולחץ שוב.'])}`,
+  old: () => '<h2>האייפון צריך עדכון</h2><p>התראות עובדות מגרסה 16.4 ומעלה. בהגדרות של האייפון: כללי, ואז עדכון תוכנה.</p>',
+  no: () => '<h2>הדפדפן הזה לא תומך בהתראות</h2><p>תפתח את העמוד בטלפון, ב-Chrome או ב-Safari.</p>'
+};
+function bellDialog(first) {
+  const p = K.push, h = `<div class="col" style="gap:8px"><p><b>${ME ? 'מתי להזכיר לך ביום אימון?' : 'מתי לשלוח סיכום יומי?'}</b></p><div class="hrs">${[...HRS[MODE], [0, ME ? 'בלי תזכורות' : 'בלי סיכום']].map(([v, t]) => `<button data-a="bellH" data-v="${v}" aria-pressed="${p.h == v}">${t}</button>`).join('')}</div></div>`;
+  show(`<h2>${first ? 'שלחתי לך התראה לניסיון' : 'ההתראות שלך'}</h2>${first ? '<p>היא אמורה לקפוץ עכשיו.</p>' : ''}${ME ? '' : `<div class="col" style="gap:8px"><p><b>על מה להודיע?</b></p><div class="hrs two2"><button data-a="bellAll" data-v="1" aria-pressed="${p.all}">כל דיווח</button><button data-a="bellAll" data-v="" aria-pressed="${!p.all}">רק מה שחשוב</button></div><p class="soft">חשוב = לקוח שצריך אותך, או שסיים את השבוע.</p></div>`}${h}${err}<button class="go" data-a="x">${first ? 'קיבלתי' : 'סיימתי'}</button><button class="txt" data-a="bellTest">לא קפץ כלום? לנסות שוב</button>${first ? '' : '<button class="txt bad" data-a="bellOff">לכבות התראות במכשיר הזה</button>'}`);
+}
+const bellFail = e => ({ denied: 'לא אישרת התראות. אפשר לשנות את זה בהגדרות הטלפון.', closed: 'סגרת את השאלה בלי לענות. לחץ שוב, ותבחר "אישור".', net: 'אין חיבור כרגע. תנסה שוב עוד רגע.', slow: 'הטלפון לא ענה. תנסה שוב עוד רגע.' })[e?.code] || 'לא הצליח הפעם. תנסה שוב עוד רגע.';
+
 /* ---------- client ---------- */
 function client() { const c = C(U.me); return U.ctab == 'prog' ? progress(c) : today(c); }
 function progress(c) {
@@ -92,11 +116,11 @@ function today(c) {
   else card = (J ? (isDone(J) ? `<div class="say">זה אימון מספר ${s.n} שלך. נשאר רק לספר לאביב.</div><button class="go" data-a="say" data-v="done">לשלוח לאביב בוואטסאפ</button>${undo}` : `<div class="say">בסדר גמור. אימון אחד לא הורס תהליך. ממשיכים לאימון הבא.</div><button data-a="say" data-v="miss">לכתוב לאביב מה קרה</button>${undo}`) : '') +
     (x ? `<section class="card"><div class="col tight"><h2>${J ? 'האימון הבא' : 'האימון שלך'}: ${esc(x.t)}</h2><p class="soft">${when(k, x)}. ${x.m} דקות בסך הכל.</p></div>${steps(x)}${x.r ? '<p class="soft">מבחן הדיבור: תגיד משפט שלם בקול. לא יצא? תאט.</p>' : ''}<button class="go" data-a="done" data-i="${i}">סיימתי</button><button class="txt" data-a="miss" data-i="${i}">לא יצא לי הפעם</button></section>`
       : `<section class="card"><h2>סיימת את השבוע</h2><p>אביב עובר על הדיווחים שלך ומכין את השבוע הבא. הוא יופיע כאן.</p></section>`);
-  return `${hero}<div class="wrap"><div class="col">${card}</div>
+  return `${hero}<div class="wrap">${!c.mode && !c.paused && ME && PUSH.home ? bell('card') : ''}<div class="col">${card}</div>${!c.mode && !c.paused && !(ME && PUSH.home) ? bell('card') : ''}
   ${!c.mode && !c.paused ? `<section class="col"><h2>השבוע שלך</h2>${strip(k, 'pick')}${key}${opens.length > 1 ? '<p class="soft">רוצה להחליף סדר? תלחץ על אימון אחר.</p>' : ''}</section>` : ''}
   ${nx && !c.mode && !c.paused ? `<section class="item" style="border:0;padding:0;grid-template-columns:70px minmax(0,1fr)">${medal(nx)}<div class="col" style="gap:7px"><p><b>${left(nx)}</b>${nx.key == 'run' ? ', והמדליה הבאה היא' : ' למדליה'} "${nx.name}"</p><div class="bar"><i style="width:${Math.max(4, nx.have / nx.goal * 100)}%"></i></div></div></section>` : ''}
   <section class="col"><h2>השביל שלך</h2><p class="soft">2 אימונים בשבוע? ניצחת. פספסת? העיגול נשאר ריק וממשיכים.</p>${trail(c)}</section><p class="say">אנחנו לא מחפשים להיות מושלמים. אנחנו מחפשים להיות ברצף!</p>
-  <p class="soft">${c.weeks.length < 2 ? 'טיפ: תשמור את העמוד במסך הבית של הטלפון, וככה הוא תמיד אצלך. ' : ''}העמוד הזה אישי, אל תעביר את הקישור. מה שאתה מדווח נשמר בגוגל, ורק אתה ואביב רואים. <a href="../privacy.html">פרטיות</a></p></div>`;
+  ${c.mode != 'end' ? bell('row') : ''}<p class="soft">${c.weeks.length < 2 && !(ME && PUSH.home) ? 'טיפ: תשמור את העמוד במסך הבית של הטלפון, וככה הוא תמיד אצלך. ' : ''}העמוד הזה אישי, אל תעביר את הקישור. מה שאתה מדווח נשמר בגוגל, ורק אתה ואביב רואים. <a href="../privacy.html">פרטיות</a></p></div>`;
 }
 
 /* ---------- coach ---------- */
@@ -107,10 +131,10 @@ function home() {
   const R = rows(), red = R.filter(r => r.s.k == 'pain' || r.s.k == 'gone'), wait = R.filter(r => r.s.k == 'wait'), act = R.filter(r => alive(r.s)), week = act.filter(r => L.reports(r.c).some(o => isDone(o.x) && diff(now(), o.x.at) < 7)), n = red.length + wait.length;
   const news = act.filter(r => r.s.k != 'pain').flatMap(r => L.reports(r.c).filter(o => !o.x.seen && diff(now(), o.x.at) < 2).map(o => ({ ...o, c: r.c }))).sort((a, b) => b.x.at - a.x.at);
   const sec = (t, col, l, btn) => l.length ? `<section class="col"><div class="sec"><i style="background:${col}"></i><h2>${t} (${l.length})</h2></div><div class="list">${l.map(btn).join('')}</div></section>` : '', nm = (c, t) => `<button class="name" data-a="open" data-id="${c.id}">${esc(c.name)}<span>${esc(t)}</span></button>`;
-  return `<header class="head"><div class="wrap"><h1>${n ? `${many(n, 'לקוח אחד מחכה', 'לקוחות מחכים')} לך` : 'הכל מטופל. אף אחד לא מחכה לך'}</h1><div class="kpi"><button data-a="filter" data-v="all"><b>${act.length}</b>פעילים</button><button data-a="filter" data-v="all"><b>${week.length}</b>התאמנו ב-7 ימים</button><button data-a="filter" data-v="gone"><b>${R.filter(r => r.s.k == 'gone').length}</b>נעלמו</button></div></div></header><div class="wrap wide"><div class="two"><div class="col" style="gap:28px">
+  return `<header class="head"><div class="wrap"><h1>${n ? `${many(n, 'לקוח אחד מחכה', 'לקוחות מחכים')} לך` : 'הכל מטופל. אף אחד לא מחכה לך'}</h1><div class="kpi"><button data-a="filter" data-v="all"><b>${act.length}</b>פעילים</button><button data-a="filter" data-v="all"><b>${week.length}</b>התאמנו ב-7 ימים</button><button data-a="filter" data-v="gone"><b>${R.filter(r => r.s.k == 'gone').length}</b>נעלמו</button></div></div></header><div class="wrap wide">${bell('card')}<div class="two"><div class="col" style="gap:28px">
   ${sec('צריכים אותך עכשיו', '#a63a2b', red, ({ c, s }) => `<div class="item">${nm(c, s.why)}<button data-a="wa" data-id="${c.id}">הודעה</button></div>`)}
   ${sec('לאשר שבוע הבא', '#d9a02b', wait, ({ c }) => `<div class="item">${nm(c, offer(c).why)}<button class="dk" data-a="ok" data-id="${c.id}">לאשר</button></div>`)}</div>
-  ${sec('דיווחים חדשים', '#2f7d54', news.slice(0, 10), o => `<div class="item">${nm(o.c, isDone(o.x) ? `${FEEL[o.x.feel].e} ${FEEL[o.x.feel].t}, ${o.x.mins} דקות. ${ago(diff(now(), o.x.at))}${o.x.note ? `. "${o.x.note}"` : ''}` : `לא יצא לו האימון. ${ago(diff(now(), o.x.at))}`)}<button data-a="cheer" data-id="${o.c.id}" data-w="${o.wi}" data-i="${o.i}">${isDone(o.x) ? 'לפרגן' : 'הודעה'}</button></div>`) || '<p class="soft">אין דיווחים חדשים.</p>'}</div></div>`;
+  ${sec('דיווחים חדשים', '#2f7d54', news.slice(0, 10), o => `<div class="item">${nm(o.c, isDone(o.x) ? `${FEEL[o.x.feel].e} ${FEEL[o.x.feel].t}, ${o.x.mins} דקות. ${ago(diff(now(), o.x.at))}${o.x.note ? `. "${o.x.note}"` : ''}` : `לא יצא לו האימון. ${ago(diff(now(), o.x.at))}`)}<button data-a="cheer" data-id="${o.c.id}" data-w="${o.wi}" data-i="${o.i}">${isDone(o.x) ? 'לפרגן' : 'הודעה'}</button></div>`) || '<p class="soft">אין דיווחים חדשים.</p>'}</div>${bell('row')}</div>`;
 }
 const FS = [['all', 'הכל'], ['pain', 'כאב'], ['gone', 'נעלם'], ['wait', 'לאשר'], ['new', 'חדש'], ['ok', 'פעיל'], ['hold', 'בהפסקה'], ['end', 'סיים']];
 function body() {
@@ -131,7 +155,7 @@ function detail(c) {
    <section class="col"><h2>כל הדרך</h2><div class="grid">${c.weeks.map((w, i) => `<div><b>שבוע ${i + 1}</b>${dots(w)}<span class="soft">${L.minsIn(w)} דקות</span></div>`).reverse().join('')}</div></section>`;
   const data = () => st.n ? `<div class="two"><section class="col"><h2>עשה ${r}% מהאימונים שלו</h2><div class="bar"><i style="width:${r}%"></i></div><p>${wd ? `נוטה לפספס ביום ${DAYS[wd.d]}: ${wd.miss} מתוך ${wd.n}. אולי כדאי להחליף יום.` : 'אין יום קבוע שהוא מפספס בו.'}</p><p>${L.medals(c).filter(m => m.got).length} מדליות עד היום.</p></section>${charts(c, 0)}</div>` : '<p>עוד אין נתונים. הם יופיעו אחרי האימון הראשון שלו.</p>';
   const log = () => { const l = L.reports(c); return `<label>הערות פרטיות <small>רק אתה רואה. נשמר לבד.</small><textarea id="note" rows="3">${esc(c.note)}</textarea></label><section class="col"><h2>דיווחים (${l.length})</h2>${l.length ? `<div class="list">${l.slice(0, 30).map(({ x, wi, i }) => `<div class="item"><span><b>${isDone(x) ? `${FEEL[x.feel].e} ${FEEL[x.feel].t}, ${x.mins} דקות${x.km ? `, ${x.km} ק"מ` : ''}` : 'לא יצא לו'}</b><small>שבוע ${wi + 1}, אימון ${i + 1}${x.note ? `. "${esc(x.note)}"` : ''}</small></span><span class="soft">${ago(diff(now(), x.at))}</span></div>`).join('')}</div>` : '<p class="soft">עוד אין דיווחים.</p>'}</section>`; };
-  return `<header class="head"><div class="wrap wide"><button class="end" data-a="back">חזרה</button><div class="row"><h1>${esc(c.name)}</h1>${pill(s)}</div><p>${esc(t?.name)}. ימים: ${c.days.map(d => DAYS[d]).join(', ')}.<br>עד היום ${many(st.n, 'אימון אחד', 'אימונים')} ו-${st.m} דקות.</p></div></header><div class="wrap wide">
+  return `<header class="head"><div class="wrap wide"><button class="end" data-a="back">חזרה</button><div class="row"><h1>${esc(c.name)}</h1>${pill(s)}</div><p>${esc(t?.name)}. ימים: ${c.days.map(d => DAYS[d]).join(', ')}.${K.push.key ? ` התראות: ${K.push.on?.[c.id] ? 'דולקות אצלו' : 'עוד לא הפעיל'}.` : ''}<br>עד היום ${many(st.n, 'אימון אחד', 'אימונים')} ו-${st.m} דקות.</p></div></header><div class="wrap wide">
   ${s.k == 'pain' || s.k == 'gone' ? `<div class="stop"><h2>${s.k == 'gone' ? 'שקט מדי' : 'כאב'}</h2><p>${s.why}.${s.k == 'pain' && L.reports(c)[0]?.x.note ? ` הוא כתב: "${esc(L.reports(c)[0].x.note)}"` : ''}</p></div>` : ''}
   <div class="col"><button class="go" data-a="wa" data-id="${c.id}">הודעה בוואטסאפ</button><div class="row eq">${c.paused ? '<button class="dk" data-a="resume">אפשר לו להמשיך</button>' : ''}<button data-a="see">מה הוא רואה</button><button data-a="more">פרטים וסטטוס</button></div></div>
   <div class="seg lite">${B('plan', 'תוכנית')}${B('data', 'נתונים')}${B('log', 'דיווחים')}</div>${U.dtab == 'data' ? data() : U.dtab == 'log' ? log() : plan()}</div>`;
@@ -156,7 +180,7 @@ const intl = p => { let d = String(p).replace(/\D/g, ''); if (d.startsWith('00')
 const go = u => { if (!window.open(u, '_blank')) location.href = u; };
 /* The client goes straight to WhatsApp. Aviv first sees the text and can change it; the button waits until the change is saved, so the client never opens an old page. */
 const toAviv = m => go(waUrl(CONFIG.phone, m));
-const msg = (m, c) => { E = null; show(`<h2>הודעה ל${esc(c.name)}</h2><textarea class="msg" id="msg" rows="${Math.min(12, Math.max(4, m.split('\n').length + 2))}" aria-label="נוסח ההודעה">${esc(m)}</textarea>${err}<button class="go" data-a="send" data-id="${c.id}">לפתוח בוואטסאפ</button><button data-a="copy">להעתיק</button>${X}`); sendable(); };
+const msg = (m, c, tip = '') => { E = null; show(`<h2>הודעה ל${esc(c.name)}</h2>${tip && `<p class="soft">${tip}</p>`}<textarea class="msg" id="msg" rows="${Math.min(12, Math.max(4, m.split('\n').length + 2))}" aria-label="נוסח ההודעה">${esc(m)}</textarea>${err}<button class="go" data-a="send" data-id="${c.id}">לפתוח בוואטסאפ</button><button data-a="copy">להעתיק</button>${X}`); sendable(); };
 const sendable = () => { const b = D.querySelector('[data-a=send]'); if (b) { b.disabled = K.dirty; b.textContent = !K.dirty ? 'לפתוח בוואטסאפ' : K.state == 'off' ? 'אין חיבור. מנסה שוב' : 'שומר...'; } };
 const LINK = c => new URL('./#' + c.token, location.href).href;
 const welcome = c => `היי ${c.name},\nעברתי על השאלון שלך ובניתי לך את תוכנית העבודה לשבוע הראשון. *יצאנו לדרך!* 🏃‍♂️\n\n📊 *תוכנית האימונים והמעקב האישי שלך:*\n${LINK(c)}\n\n🎯 *שני כללי ברזל לעבודה ביחד:*\n\n1. לא מעניין אותי שתהיה מושלם - מעניין אותי שתתמיד. פספסת אימון? כתוב לי וממשיכים.\n\n2. אחרי כל אימון: אתה שולח לי לכאן צילום מסך מהאפליקציה/שעון + משפט אחד על איך היה. אין לך שעון או אפליקציה? כתוב לי כמה דקות יצאת. משם אני לוקח את ההגה ומכוון אותך.\n\nבוא נשבור את הלופ הזה. תפתח את התוכנית, ותכתוב לי באיזה יום ושעה האימון הראשון שלך!\n\n💪 אביב`;
@@ -207,7 +231,7 @@ const A = {
   open(b) { U.open = b.dataset.id; U.dtab = 'plan'; top0(); }, back() { U.open = U.tpl = null; U.lib = false; top0(); }, dtab(b) { U.dtab = b.dataset.v; }, see() { U.me = U.open; U.side = 'client'; U.ctab = 'today'; U.just = U.pick = null; top0(); },
   filter(b) { U.f = b.dataset.v; if (U.tab != 'table') { U.tab = 'table'; U.q = ''; top0(); } },
   wa(b) { const c = C(b.dataset.id); msg(coachMsg(c), c); return 1; }, cheer(b) { const c = C(b.dataset.id), x = c.weeks[b.dataset.w].w[b.dataset.i]; x.seen = 1; msg(cheer(c, x), c); },
-  ok(b) { const c = C(b.dataset.id), p = offer(c); if (c.draft) p.week.start = L.nextStart(c, now()); /* a draft may be from yesterday */ if (!p.week.w.length) { toast('השבוע הבא ריק. תוסיף לו אימון.'); return; } mark(c); c.tw = p.tw; if (p.tpl) c.tpl = p.tpl; p.week.w.sort((a, z) => dateOf(p.week, a) - dateOf(p.week, z)); c.weeks.push(p.week); c.draft = null; toast(`שבוע ${c.weeks.length} אושר ל${c.name}`, 1); msg(coachMsg(c), c); },
+  ok(b) { const c = C(b.dataset.id), p = offer(c); if (c.draft) p.week.start = L.nextStart(c, now()); /* a draft may be from yesterday */ if (!p.week.w.length) { toast('השבוע הבא ריק. תוסיף לו אימון.'); return; } mark(c); c.tw = p.tw; if (p.tpl) c.tpl = p.tpl; p.week.w.sort((a, z) => dateOf(p.week, a) - dateOf(p.week, z)); c.weeks.push(p.week); c.draft = null; toast(`שבוע ${c.weeks.length} אושר ל${c.name}`, 1); msg(coachMsg(c), c, K.push.on?.[c.id] ? 'הוא יקבל התראה לטלפון בעוד כמה דקות. אפשר גם לכתוב לו, ואפשר פשוט לסגור.' : ''); },
   resume() { mark(); const c = C(U.open); c.paused = false; c.resumed = now(); toast(`${c.name} יכול להמשיך`, 1); },
   more() { const c = C(U.open); show(`<h2>${esc(c.name)}</h2><label>שם<input id="nn" maxlength="40" value="${esc(c.name)}" autocomplete="off"></label><label>טלפון<input id="np" type="tel" dir="ltr" maxlength="20" value="${esc(c.phone)}" autocomplete="off"></label><label>תבנית<select id="nk">${S.T.map(t => `<option value="${t.id}" ${t.id == c.tpl ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><div class="col" style="gap:5px"><p><b>ימי אימון</b> <span class="soft">מהשבוע הבא</span></p>${dayPick(c.days)}</div>${err}<button class="go" data-a="saveMore">לשמור</button><div class="row eq">${c.mode ? '<button class="dk" data-a="mode" data-v="">להחזיר לפעיל</button>' : '<button data-a="mode" data-v="hold">להעביר להפסקה</button><button data-a="mode" data-v="end">סיים ליווי</button>'}</div><div class="row"><button class="txt" data-a="more2">הקישור שלו</button>${c.mode == 'end' ? '<button class="txt bad" data-a="kill">למחוק לגמרי</button>' : ''}</div>${X}`); return 1; },
   day(b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') != 'true'); return 1; },
@@ -238,17 +262,30 @@ const A = {
   libNew() { editor({ title: 'אימון חדש', lib: 1, x: blank(), save: n => void S.lib.unshift(n) }); return 1; }, libEdit(b) { const i = +b.dataset.i; editor({ title: 'לשנות אימון', lib: 1, x: S.lib[i], save: n => void (S.lib[i] = n), del: () => S.lib.splice(i, 1) }); return 1; },
   export() { show(`<h2>התבניות שלך</h2><div class="msg" id="msg">${esc(S.T.map(t => `## ${t.name}\n${t.who}\n` + t.weeks.map((w, i) => `שבוע ${i + 1}\n` + w.map((x, j) => `  אימון ${j + 1}: ${x.t}, ${x.m} דקות, ${x.r} ברצף. ${x.s.join(' | ')}`).join('\n')).join('\n')).join('\n\n'))}</div><button class="go" data-a="copy">להעתיק</button>${X}`); return 1; },
   send(b) { const t = $('msg').value.trim(); if (t) go(waUrl(intl(C(b.dataset.id).phone), t)); return 1; },
-  async logout() { if (K.dirty) { toast('רגע, עוד שומר. תנסה שוב בעוד כמה שניות.'); return; } await K.logout(); S = { C: [], T: [], lib: [] }; Object.assign(U, { side: 'coach', tab: 'today', open: null, tpl: null, lib: false }); render(); },
+  async logout() { if (K.dirty) { toast('רגע, עוד שומר. תנסה שוב בעוד כמה שניות.'); return; } { const e = PUSH.mine('coach')?.e; PUSH.forget('coach'); await K.logout(e); } S = { C: [], T: [], lib: [] }; Object.assign(U, { side: 'coach', tab: 'today', open: null, tpl: null, lib: false }); render(); },
   async login(b) { if (b.disabled) return; const c = $('code').value; if (!c) { $('er').textContent = 'תכתוב את הקוד.'; return; } b.disabled = true; b.textContent = 'נכנס...'; try { await K.login(c); } catch (e) { $('er').textContent = ({ code: 'הקוד לא נכון.', wait: 'יותר מדי ניסיונות. תחכה 15 דקות ותנסה שוב.', setup: 'עוד לא הוגדר קוד. בגיליון: שביל ההתמדה, להגדיר קוד כניסה.' })[e.code] || 'אין חיבור לשרת. תבדוק אינטרנט ותנסה שוב.'; b.disabled = false; b.textContent = 'להיכנס'; } },
   retry() { K.sync(1); return 1; },
+  bell(b) {
+    const s = PUSH.state(); if (s != 'ok') { show(HELP[s]() + X); return 1; } if (b.disabled) return 1; const t = b.textContent; b.disabled = true; b.textContent = 'רגע...';
+    PUSH.enable(K.id, K.push.key, K.setPush).then(r => { render(); bellDialog(1); if (r.sent >= 300 || r.sent == 1) fail('ההתראה לא יצאה (' + r.sent + '). תשלח לאביב צילום מסך.'); }, e => { b.disabled = false; b.textContent = t; if (e.code == 'denied') show(HELP.denied() + X); else show(`<h2>עוד לא הופעל</h2><p>${bellFail(e)}</p>${X}`); }); return 1;
+  },
+  bellNo() { const l = later(); SYNC.store.set('shvil-later-' + K.id, { n: l.n + 1, at: now() }); toast('בסדר. אפשר להפעיל בכל רגע בתחתית העמוד.'); },
+  bellSet() { bellDialog(); return 1; }, bellH(b) { return bellSave(b, { h: +b.dataset.v }); }, bellAll(b) { return bellSave(b, { all: !!b.dataset.v }); },
+  bellTest(b) { b.disabled = true; PUSH.enable(K.id, K.push.key, K.setPush).then(r => { b.disabled = false; b.textContent = r.sent == 201 || r.sent == 200 ? 'נשלחה עוד אחת. אם לא קפצה, תבדוק שהטלפון לא על שקט' : 'לא יצאה (' + r.sent + '). לנסות שוב'; }, e => { b.disabled = false; fail(bellFail(e)); }); return 1; },
+  bellOff(b) { b.disabled = true; PUSH.disable(K.id, K.setPush).then(() => { SYNC.store.set('shvil-later-' + K.id, { n: 9, at: now() }); D.close(); render(); toast('ההתראות כבויות במכשיר הזה.'); }, e => { b.disabled = false; fail(bellFail(e)); }); return 1; },
+  relink() { const m = /#([\w-]{30,80})\s*$/.exec($('rl').value.trim()); if (!m) { $('er').textContent = 'זה לא נראה כמו הקישור המלא. תעתיק אותו שוב מהוואטסאפ.'; return 1; } const dead = location.hash.slice(1); if (dead && dead != m[1]) SYNC.store.set('shvil-moved', { from: dead, to: m[1] }); SYNC.store.set('shvil-token', m[1]); history.replaceState(null, '', '#' + m[1]); location.reload(); return 1; },
   more2() { const c = C(U.open); show(`<h2>הקישור של ${esc(c.name)}</h2><div class="msg" id="msg">${esc(LINK(c))}</div><button class="go" data-a="copy">להעתיק</button><p class="soft">הקישור הגיע למישהו אחר? תחליף אותו. הישן יפסיק לעבוד, ותצטרך לשלוח לו את החדש.</p>${err}<button class="txt bad" data-a="newLink">להחליף קישור</button>${X}`); return 1; },
   async newLink(b) { b.disabled = true; try { const c = C(U.open); await K.link(c.id); msg(`היי ${c.name}, זה הקישור החדש לעמוד שלך. הישן כבר לא עובד:\n${LINK(C(c.id))}`, C(c.id)); } catch { b.disabled = false; fail('לא הצליח. תבדוק אינטרנט ותנסה שוב.'); } },
   kill() { const c = C(U.open); show(`<h2>למחוק את ${esc(c.name)} לגמרי?</h2><p>האימונים, הדיווחים וההערות יימחקו מהמערכת ומהגיליון, והקישור יפסיק לעבוד. אי אפשר לבטל.</p>${err}<button class="bad" data-a="kill2">כן, למחוק לגמרי</button>${X}`); return 1; },
   async kill2(b) { if (K.dirty) { fail('עוד שומר שינוי קודם. תנסה שוב בעוד כמה שניות.'); return; } b.disabled = true; try { await K.del(U.open); U.open = null; undoS = null; D.close(); toast('נמחק'); render(); } catch { b.disabled = false; fail('לא נמחק. תבדוק אינטרנט ותנסה שוב.'); } },
   async copy(b) { const m = $('msg'), t = m.value ?? m.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'הועתק'; } catch { m.select ? m.select() : getSelection().selectAllChildren(m); b.textContent = 'הטקסט מסומן. תעתיק אותו'; } return 1; }
 };
+/* the choice shows at once, and goes back if it was not saved */
+function bellSave(b, o) { const l = [...b.parentNode.children], was = l.find(e => e.getAttribute('aria-pressed') == 'true'), set = x => l.forEach(e => e.setAttribute('aria-pressed', e == x)); $('er').textContent = ''; set(b); K.setPush(o).then(() => render(), e => { set(was); fail(bellFail(e)); }); return 1; }
 const NAV = { client: [['today', 'היום'], ['prog', 'ההתקדמות שלי']], coach: [['today', 'היום'], ['table', 'לקוחות'], ['tpl', 'תבניות']] };
 const plain = (h, p, b = '') => `<header class="hero"><div class="in" style="padding-bottom:26px"><h1>${h}</h1><p>${p}</p></div></header><div class="wrap">${b}</div>`;
+/* the icon on the home screen keeps the link it was made with, so there is a way to give it a new one */
+const relink = () => `<label>יש לך קישור מאביב? תדביק אותו כאן<input id="rl" dir="ltr" autocomplete="off"></label>${err}<button class="go" data-a="relink">לפתוח</button>`;
 const loginView = () => `<header class="head"><div class="wrap"><h1>היי אביב</h1><p>תכתוב את הקוד שלך. המכשיר יזכור אותך ל-90 יום.</p></div></header><form class="wrap" id="lf"><input name="username" value="aviv" autocomplete="username" hidden><label>קוד כניסה<input id="code" type="password" autocomplete="current-password" dir="ltr"></label>${err}<button class="go" data-a="login" type="submit">להיכנס</button></form>`;
 /* the thin line on top: only when there is something to say */
 function topBar() {
@@ -257,8 +294,8 @@ function topBar() {
 }
 function render() {
   const me = U.side == 'client'; let h, nav = true; const c = me && C(U.me);
-  if (ME && !K) { h = plain('חסר חלק מהקישור', 'תפתח שוב את הקישור שאביב שלח לך בוואטסאפ, ותוודא שהעתקת את כולו.'); nav = false; }
-  else if (ME && K.state == 'link') { h = plain('הקישור הזה לא פעיל', 'אולי אביב שלח לך קישור חדש. תבדוק בוואטסאפ, או תכתוב לו.', '<button class="go" data-a="hello">לכתוב לאביב</button>'); nav = false; }
+  if (ME && !K) { h = plain('חסר חלק מהקישור', 'תפתח שוב את הקישור שאביב שלח לך בוואטסאפ, ותוודא שהעתקת את כולו.', relink()); nav = false; }
+  else if (ME && K.state == 'link') { h = plain('הקישור הזה לא פעיל', 'אולי אביב שלח לך קישור חדש. תבדוק בוואטסאפ, או תכתוב לו.', relink() + '<button data-a="hello">לכתוב לאביב</button>'); nav = false; }
   else if (!ME && K.state == 'login') { h = loginView(); nav = false; }
   else if (ME ? !c : !K.S) { h = plain(K.state == 'off' ? 'אין חיבור כרגע' : ME ? 'פותח את השביל שלך...' : 'טוען את הלקוחות...', K.state == 'off' ? 'מנסה שוב לבד. כדאי לבדוק אינטרנט.' : 'זה לוקח כמה שניות.'); nav = false; }
   else h = me ? client() : S.C.length || U.tab != 'today' ? coach() : plain('המערכת מוכנה', 'עכשיו מוסיפים את הלקוח הראשון.', '<button class="go" data-a="add">לקוח חדש</button><button data-a="nav" data-v="tpl">קודם לעבור על התבניות</button>');
@@ -279,13 +316,21 @@ document.addEventListener('change', e => { const i = e.target.id; if (i == 'sort
 D.addEventListener('click', e => { if (e.target == D && !D.querySelector('input,textarea')) D.close(); });
 D.addEventListener('close', () => { E = null; if (!ME) K.release(); });
 
+/* a pressed notification: straight to that client. If something is open for editing, it waits until that is closed. */
+let target = null, auto = null;
+const tabFor = c => ['wait', 'pain'].includes(status(c, now()).k) ? 'plan' : 'log';
+/* he lands at once on the copy that is on the phone; when the fresh one arrives the right tab may be another one */
+function land() { if (auto && !target) { const c = C(auto.id); if (c && U.open == auto.id && U.dtab == auto.tab && !D.open && tabFor(c) != auto.tab) { U.dtab = tabFor(c); render(); } auto = null; } if (!target || ME || !K?.S || D.open) return; const c = C(target.id); if (!c) { if (target.n++ > 1) target = null; return; } target = null; auto = { id: c.id, tab: tabFor(c) }; Object.assign(U, { side: 'coach', me: null, tab: 'today', tpl: null, lib: false, open: c.id, dtab: auto.tab }); top0(); render(); }
+function openFrom(h) { if (ME) { if (!D.open) { U.ctab = 'today'; render(); top0(); } } else { const m = /^c=(\w+)$/.exec(h || ''); if (m) { target = { id: m[1], n: 0 }; if (location.hash) history.replaceState(null, '', location.pathname); land(); } } K?.sync(1); }
+D.addEventListener('close', () => setTimeout(land, 0));
 if (ME) {
-  const old = SYNC.store.get('shvil-token'), h = location.hash.slice(1), t = /^[\w-]{30,80}$/.test(h) ? h : old;
-  if (t) { SYNC.store.set('shvil-token', t); if (!h) history.replaceState(null, '', '#' + t); K = SYNC.Client(t, () => { redo(); render(); if (K.err == 'bad') toast('אביב שינה את האימון הזה בינתיים. תבדוק את התוכנית.'); }); redo(); }
-  addEventListener('hashchange', () => location.reload());
+  const old = SYNC.store.get('shvil-token'), h = location.hash.slice(1), mv = SYNC.store.get('shvil-moved'), t = mv && mv.from == h ? mv.to : /^[\w-]{30,80}$/.test(h) ? h : old;
+  if (t) { SYNC.store.set('shvil-token', t); if (h != t) history.replaceState(null, '', '#' + t); K = SYNC.Client(t, () => { redo(); if (!typing()) render(); PUSH.heal(K.id, K.push.key, K.push.n, K.setPush); if (K.err == 'bad') toast('אביב שינה את האימון הזה בינתיים. תבדוק את התוכנית.'); }); redo(); }
+  addEventListener('hashchange', () => { if (location.hash.slice(1) != t) location.reload(); });
 } else {
-  K = SYNC.Coach((small, clash) => { S = K.S || S; if (U.open && !C(U.open)) U.open = null; if (U.side == 'client' && !C(U.me)) U.side = 'coach'; if (small || typing()) { topBar(); sendable(); } else render(); if (clash) toast('זה השתנה ממכשיר אחר. מוצגת הגרסה העדכנית.'); }, () => D.open && !!E?.save); S = K.S || S;
+  K = SYNC.Coach((small, clash) => { S = K.S || S; if (U.open && !C(U.open)) U.open = null; if (U.side == 'client' && !C(U.me)) U.side = 'coach'; if (small || typing()) { topBar(); sendable(); } else render(); if (clash) toast('זה השתנה ממכשיר אחר. מוצגת הגרסה העדכנית.'); if (!small) { land(); PUSH.heal('coach', K.push.key, K.push.n, K.setPush); } }, () => D.open && !!E?.save); S = K.S || S;
 }
+PUSH.listen(openFrom); if (!ME) { if (location.hash) openFrom(location.hash.slice(1)); addEventListener('hashchange', () => { if (location.hash) openFrom(location.hash.slice(1)); }); }
 render(); let day = L.sod(now());
 if (K) {
   K.sync(1); const wake = () => { if (document.hidden) return; if (day != L.sod(now())) { day = L.sod(now()); if (!D.open && !typing()) render(); } K.sync(1); };

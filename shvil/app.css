@@ -68,3 +68,5 @@ label{display:grid;gap:5px;font-weight:700}label small{font-weight:400;color:var
 @media(prefers-reduced-motion:reduce){.new{animation:none}.spark{display:none}}
 @media(max-width:600px){dialog.party{width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0;margin:0}dialog.party[open]{display:grid;align-content:center}}
 .net{background:#efc861;color:#3b2a00;font-size:15px;font-weight:700;text-align:center;padding:7px 14px;position:sticky;top:0;z-index:4}a{color:inherit}button:disabled{opacity:.6;cursor:default}textarea.msg{border:0;font-size:16px;min-height:120px}#nav[hidden]{display:none}
+.bell{border:2px solid var(--gold)}.bell .txt{margin-block:-6px}.bellrow{border-top:1px solid var(--line)}.ic{display:inline-block;width:24px;height:24px;vertical-align:-6px;color:var(--ok)}.st small{font-size:15px;color:var(--soft)}
+.hrs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hrs button{border-radius:12px;padding:6px 8px;min-height:52px;font-size:16px}.hrs [aria-pressed=true]{background:var(--green);color:var(--gold)}.hrs:not(.two2)>:last-child:nth-child(odd){grid-column:1/-1}

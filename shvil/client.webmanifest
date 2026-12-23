@@ -1,0 +1,5 @@
+{
+  "id": "/shvil/client", "name": "השביל שלי | שביל ההתמדה", "short_name": "השביל שלי", "lang": "he", "dir": "rtl", "display": "standalone",
+  "scope": "./", "background_color": "#152a23", "theme_color": "#152a23",
+  "icons": [{ "src": "icon.png", "sizes": "192x192", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}
