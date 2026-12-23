@@ -1,0 +1,295 @@
+/* Screens, for both pages. index.html = the client, coach.html = Aviv. Rules are in logic.js, saving and sending in sync.js. */
+{
+const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';'), now = () => Date.now();
+const { FEEL, isDone, cur, stats, status, diff, dateOf, ago } = L;
+const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'], D1 = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'], ME = MODE == 'client';
+const TYPES = ['ריצה והליכה', 'הליכה מהירה', 'ריצה קלה', 'קצב משתנה', 'ריצת נפח', 'טמפו', 'אינטרוולים', 'פארטלק', 'אימון עליות', 'כוח', 'טכניקה', 'יציבה'];
+const mins = r => r == 1 ? 'דקה אחת' : r == 1.5 ? 'דקה וחצי' : r + ' דקות', many = (n, one, more) => n == 1 ? one : `${n} ${more}`;
+/* S is what is stored. U is where we are on the screen. */
+let S = { C: [], T: [], lib: [] }, U = { side: MODE, me: 'me', ctab: 'today', tab: 'today', open: null, dtab: 'plan', tpl: null, lib: false, q: '', f: 'all', sort: 'name', pick: null, just: null }, E = null, lit = null, undoS = null, slides = [], toastT, K = null, net = '';
+const C = id => S.C.find(c => c.id == id), tplOf = c => S.T.find(t => t.id == c.tpl), offer = c => c.draft || L.propose(c, tplOf(c), now(), S.T);
+/* undo brings back one client and the templates, never the other clients, who may have reported meanwhile */
+const mark = (c = U.open && C(U.open)) => { undoS = JSON.stringify({ c, T: S.T, lib: S.lib }); };
+/* today's report stays undoable, also after the page was closed */
+const justOf = c => { const k = cur(c), u = U.just === false ? null : U.just?.u ?? L.reports({ weeks: [k] }).find(o => diff(now(), o.x.at) == 0)?.x.u; return u ? k.w.find(x => x.u == u && x.st != 'open') : null; };
+function toast(t, undo) { clearTimeout(toastT); $('toast').innerHTML = `<div><span>${esc(t)}</span>${undo ? '<button data-a="undoAll">לבטל</button>' : ''}</div>`; toastT = setTimeout(() => $('toast').innerHTML = '', 7000); }
+
+/* ---------- pieces ---------- */
+const steps = x => `<ol class="st">${x.s.map((t, i) => `<li><i>${i + 1}</i><span>${esc(t)}</span></li>`).join('')}</ol>`;
+const colorName = { g: 'עשה', y: 'עשה חלק', x: 'לא יצא', o: 'עוד לפניו' };
+const dot = (k, x) => { const c = L.color(k, x, now()); return `<span class="dot ${c}" role="img" aria-label="${colorName[c]}"></span>`; };
+const dots = k => `<span class="dots">${k.w.map(x => dot(k, x)).join('')}</span>`;
+const key = `<p class="key"><span><i class="dot g"></i>בוצע</span><span><i class="dot y"></i>בוצע חלק</span><span><i class="dot x"></i>לא יצא</span><span><i class="dot"></i>עוד לפנינו</span></p>`;
+function when(k, x) { const n = diff(dateOf(k, x), now()), d = DAYS[x.d]; return n == 0 ? 'מתוכנן להיום' : n == 1 ? 'מתוכנן למחר' : n < 0 ? `היה מתוכנן ליום ${d}. אפשר לעשות אותו עכשיו` : `מתוכנן ליום ${d}${n > 6 ? ', ' + new Date(dateOf(k, x)).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) : ''}`; }
+function strip(k, act) {
+  return `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => {
+    const date = L.add(k.start, i), d = new Date(date).getDay(), wi = k.w.findIndex(x => x.d == d), x = k.w[wi], today = diff(date, now()) == 0 ? ' now' : '', name = D1[d];
+    const body = `<span>${name}</span>${x ? dot(k, x) : '<span class="dot none"></span>'}${today ? '<span>היום</span>' : ''}`;
+    return x?.st == 'open' && act ? `<button class="day${today}" data-a="${act}" data-i="${wi}" aria-label="יום ${DAYS[d]}: ${esc(x.t)}">${body}</button>` : `<div class="day${today}">${body}</div>`;
+  }).join('')}</div>`;
+}
+const HILL = 'M384 200C310 196 246 188 262 166S352 152 332 132 208 130 194 112 246 92 214 78 132 80 112 63 98 48 84 40';
+const hill = c => `<svg class="hill" viewBox="0 0 400 214" role="img" aria-label="אתה בשבוע ${c.weeks.length}"><circle cx="86" cy="42" r="34" fill="#dcc284" opacity=".2"/><path d="M0 214V120C60 96 120 108 190 96S330 60 400 78C520 108 700 150 1400 160V214Z" fill="#2f5a47"/><path d="M-1000 214V170C-500 165 -140 200 0 88C30 64 58 38 84 38S150 54 214 66 330 100 400 122C500 154 700 190 1400 196V214Z" fill="#1e3a2f"/><path d="${HILL}" fill="none" stroke="#f7f1e3" stroke-opacity=".55" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0 9"/><path id="tp" d="${HILL}" fill="none" stroke="#dcc284" stroke-width="5" stroke-linecap="round"/><path d="M84 40V12" stroke="#f7f1e3" stroke-width="2.5"/><path d="M84 12L62 19 84 26Z" fill="#dcc284"/><g id="me"></g></svg>`;
+function placeOnHill(c) {
+  const p = $('tp'); if (!p) return; const n = p.getTotalLength(), k = cur(c), b = (c.weeks.length - 1) % 13, f = Math.max(.012, Math.min(1, (b + k.w.filter(x => x.st != 'open').length / Math.max(1, k.w.length)) / 13)), at = p.getPointAtLength(n * f);
+  p.setAttribute('stroke-dasharray', `${n * f} ${n}`); const tx = Math.max(46, Math.min(354, at.x)), up = at.y > 60;
+  $('me').innerHTML = `<circle class="new" cx="${at.x}" cy="${at.y}" r="10" fill="#dcc284" stroke="#fffdf7" stroke-width="3.5"/><rect x="${tx - 38}" y="${up ? at.y - 43 : at.y + 16}" width="76" height="26" rx="13" fill="#fffdf7"/><text x="${tx}" y="${up ? at.y - 25 : at.y + 34}" font-size="15" font-weight="800" fill="#1e3a2f">שבוע ${c.weeks.length}</text>`;
+}
+function trail(c) {
+  const n = c.weeks.length, b = Math.floor((n - 1) / 13) * 13, H = 46, cols = Math.max(3, ...c.weeks.slice(b).map(k => k.w.length)), gap = 255 / cols, cx = j => 268 - gap * (j + .5), X = i => 303 + 16 * Math.sin(i * 1.05), Y = i => 50 + i * H; let p = `M${X(0)} ${Y(0)}`, s = '';
+  for (let i = 1; i < 13; i++) p += `C${X(i - 1)} ${Y(i - 1) + 22} ${X(i)} ${Y(i) - 22} ${X(i)} ${Y(i)}`;
+  for (let i = 0; i < 13; i++) {
+    const k = c.weeks[b + i], here = b + i == n - 1, y = Y(i);
+    if (here) s += `<rect x="4" y="${y - 22}" width="332" height="44" rx="22" fill="#ece1c8"/>`;
+    s += `<circle cx="${X(i)}" cy="${y}" r="14" fill="${here ? '#dcc284' : k ? '#1e3a2f' : '#e9dfc7'}"/><text x="${X(i)}" y="${y + 5}" font-size="14" font-weight="800" fill="${here ? '#152a23' : k ? '#f7f1e3' : '#5a6156'}">${b + i + 1}</text>`;
+    for (let j = 0; j < (k ? k.w.length : c.days.length); j++) s += k && isDone(k.w[j]) ? `<g ${lit == `${b + i}-${j}` ? 'class="new"' : ''}><circle cx="${cx(j)}" cy="${y}" r="16" fill="#1e3a2f"/><path d="M${cx(j) - 7} ${y}l5 6 9-11" fill="none" stroke="#dcc284" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>`
+      : `<circle cx="${cx(j)}" cy="${y}" r="15" fill="${here ? '#fffdf7' : 'none'}" stroke="${here ? '#1e3a2f' : '#b9ad8c'}" stroke-width="2"/>`;
+  }
+  return `<svg viewBox="0 0 340 ${50 + 13 * H - 18}" role="img" aria-label="שבוע ${n}, ${stats(c).n} אימונים"><text x="303" y="18" font-size="14" font-weight="700" fill="#75571a">שבוע</text>${Array.from({ length: cols }, (_, j) => `<text x="${cx(j)}" y="18" font-size="14" font-weight="700" fill="#75571a">אימון ${j + 1}</text>`).join('')}<path d="${p}" fill="none" stroke="#c9a35a" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0 10"/>${s}</svg>`;
+}
+/* Charts run left to right, so that progress looks like a climb. */
+function bars(v, first, unit) {
+  const W = 340, H = 172, top = Math.max(1, ...v), n = v.length, bw = W / Math.max(n, 4), x = i => bw * (i + .5);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${unit} לפי שבוע: ${v.map((a, i) => `שבוע ${first + i}, ${a}`).join('. ')}"><path d="M0 142H${W}" stroke="#c8bc9c"/>${v.map((a, i) => { const h = a / top * 112, w = Math.min(38, bw - 8); return `<rect x="${x(i) - w / 2}" y="${142 - h}" width="${w}" height="${h}" rx="5" fill="${i == n - 1 ? '#c9a13f' : '#1e3a2f'}"/>${a ? `<text x="${x(i)}" y="${135 - h}" font-size="15" font-weight="800" fill="#26302b">${a}</text>` : ''}<text x="${x(i)}" y="162" font-size="14" fill="#5a6156">${first + i}</text>`; }).join('')}</svg>`;
+}
+function climb(v) {
+  const W = 340, H = 168, n = v.length, top = Math.max(...v), x = i => 30 + i * (W - 60) / Math.max(1, n - 1), y = a => 136 - a / top * 102, pts = v.map((a, i) => `${x(i)} ${y(a)}`).join('L');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="ריצה ברצף לפי שבוע: ${v.map((a, i) => `שבוע ${i + 1}, ${a} דקות`).join('. ')}"><path d="M${x(0)} 142L${pts}L${x(n - 1)} 142Z" fill="#dcc284" opacity=".45"/><path d="M8 142H${W - 8}" stroke="#c8bc9c"/><path d="M${pts}" fill="none" stroke="#1e3a2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>${v.map((a, i) => { const l = i == n - 1, f = i == 0; return `<circle cx="${x(i)}" cy="${y(a)}" r="${l ? 8 : 4}" fill="${l ? '#dcc284' : '#1e3a2f'}" stroke="#1e3a2f" stroke-width="${l ? 3 : 0}"/>${l || f ? `<text x="${x(i)}" y="${y(a) - 15}" font-size="17" font-weight="800" fill="#26302b">${a}</text><text x="${x(i)}" y="162" font-size="14" fill="#5a6156">שבוע ${i + 1}</text>` : ''}`; }).join('')}</svg>`;
+}
+function medal(m, got = m.got) {
+  const a = got ? '#dcc284' : '#e6dcc3', b = got ? '#1e3a2f' : '#f7f1e3', t = got ? '#dcc284' : '#7c7763', pts = Array.from({ length: 32 }, (_, i) => { const r = i % 2 ? 44 : 49, g = i * Math.PI / 16; return `${60 + r * Math.sin(g)},${54 - r * Math.cos(g)}`; }).join(' ');
+  const big = m.id == 'back' ? `<path d="M44 60a17 17 0 1 0 5-18M49 30v13h13" fill="none" stroke="${t}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>` : `<text x="60" y="${m.key == 'm' || m.key == 'run' || m.key == 'won' ? 60 : 66}" font-size="${m.goal > 99 ? 27 : 35}" font-weight="900" fill="${t}">${m.goal}</text>${({ m: 'דקות', run: 'ברצף', won: m.goal == 1 ? 'שבוע' : 'שבועות' })[m.key] ? `<text x="60" y="77" font-size="13" font-weight="700" fill="${t}">${({ m: 'דקות', run: 'ברצף', won: m.goal == 1 ? 'שבוע' : 'שבועות' })[m.key]}</text>` : ''}`;
+  return `<svg class="medal" viewBox="0 0 120 134" aria-hidden="true"><path d="M38 88L28 130 46 120 58 132 64 96ZM82 88L92 130 74 120 62 132 56 96Z" fill="${got ? '#a63a2b' : '#ddd2b6'}"/><polygon points="${pts}" fill="${a}"/><circle cx="60" cy="54" r="37" fill="${b}"/><circle cx="60" cy="54" r="33" fill="none" stroke="${a}" stroke-width="1.5"/>${big}</svg>`;
+}
+const left = m => { const n = m.goal - m.have; return m.key == 'n' ? `עוד ${many(n, 'אימון אחד', 'אימונים')}` : m.key == 'm' ? `עוד ${many(n, 'דקה אחת', 'דקות')}` : m.key == 'won' ? `עוד ${many(n, 'שבוע אחד', 'שבועות')}` : `היום אתה על ${mins(m.have)}`; };
+
+/* the same charts for him and for the client; only the wording changes */
+function charts(c, me) {
+  const s = stats(c), k = cur(c), p = c.weeks.at(-2), a = L.minsIn(k), b = p ? L.minsIn(p) : 0, v = c.weeks.slice(-8), first = c.weeks.length - v.length + 1, line = L.runLine(c), f = L.reports(c).filter(o => isDone(o.x)).slice(0, 14), nice = f.filter(o => ['fire', 'great', 'good'].includes(o.x.feel)).length;
+  const zaz = me ? 'זזת' : 'הוא זז';
+  return `${s.run ? `<section class="col"><h2>${s.run > s.run0 ? (me ? `התחלת מ${s.run0 < 2 ? '' : '-'}${mins(s.run0)}. היום אתה רץ ${mins(s.run)} בלי לעצור.` : `התחיל מ${s.run0 < 2 ? '' : '-'}${mins(s.run0)}. היום רץ ${mins(s.run)} בלי לעצור.`) : (me ? `אתה רץ ${mins(s.run)} בלי לעצור.` : `רץ ${mins(s.run)} בלי לעצור.`)}</h2>${line.length > 1 ? climb(line) : `<p class="soft">מהשבוע השני ${me ? 'תראה' : 'יופיע'} כאן גרף שעולה.</p>`}</section>` : ''}
+  <section class="col"><h2>${a > b && b ? `השבוע ${zaz} ${a} דקות, ${a - b} יותר מהשבוע שעבר.` : `עד היום ${zaz} ${s.m} דקות.`}</h2>${bars(v.map(L.minsIn), first, 'דקות')}<p class="soft">למטה כתוב מספר השבוע. הזהב הוא השבוע הנוכחי.</p></section>
+  ${s.km ? `<section class="col"><h2>${s.km} ק"מ עד היום.</h2>${bars(v.map(L.kmIn), first, 'קילומטרים')}</section>` : ''}
+  <section class="col"><h2>${nice * 2 >= f.length ? `ב-${nice} מתוך ${f.length} האימונים האחרונים היה ${me ? 'לך' : 'לו'} טוב ומעלה.` : `ככה ${me ? 'הרגשת' : 'הוא הרגיש'} באימונים האחרונים.`}</h2><p class="feels">${[...f].reverse().map(o => `<span role="img" aria-label="${FEEL[o.x.feel].t}">${FEEL[o.x.feel].e}</span>`).join('')}</p><p class="soft">מימין לשמאל, מהישן לחדש.</p></section>
+  <section class="col"><h2>${me ? 'השיאים שלך' : 'השיאים שלו'}</h2><div class="recs"><div><b>${s.longest}</b>דקות באימון הכי ארוך</div><div><b>${s.bestWeek}</b>דקות בשבוע הכי חזק</div><div><b>${s.best}</b>${s.best == 1 ? 'שבוע' : 'שבועות'} ברצף עם 2 אימונים ומעלה</div></div></section>`;
+}
+
+/* ---------- client ---------- */
+function client() { const c = C(U.me); return U.ctab == 'prog' ? progress(c) : today(c); }
+function progress(c) {
+  const s = stats(c), m = L.medals(c), got = m.filter(x => x.got), nx = L.nextMedal(c);
+  const wall = `<section class="col"><h2>${got.length ? `${many(got.length, 'מדליה אחת', 'מדליות')} כבר שלך` : 'המדליות שמחכות לך'}</h2>${nx ? `<div class="col" style="gap:6px"><p><b>${left(nx)}</b>${nx.key == 'run' ? ', והמדליה הבאה היא' : ' למדליה'} "${nx.name}"</p><div class="bar"><i style="width:${Math.max(4, nx.have / nx.goal * 100)}%"></i></div></div>` : ''}<div class="medals">${[...got, ...m.filter(x => !x.got)].map(x => `<button data-a="medal" data-id="${x.id}" class="${x.got ? '' : 'no'}">${medal(x)}<span>${x.name}</span></button>`).join('')}</div></section>`;
+  return `<header class="head"><div class="wrap"><h1>ההתקדמות שלי</h1>${s.n ? '' : '<p>אחרי האימון הראשון יתחילו להופיע כאן המספרים שלך.</p>'}</div></header><div class="wrap">${s.n ? charts(c, 1) + wall : wall}</div>`;
+}
+function today(c) {
+  const s = stats(c), k = cur(c), J = justOf(c), opens = k.w.map((x, i) => i).filter(i => k.w[i].st == 'open').sort((a, b) => dateOf(k, k.w[a]) - dateOf(k, k.w[b])), i = opens.includes(U.pick) ? U.pick : opens[0], x = k.w[i], nx = L.nextMedal(c), undo = J ? '<button class="txt" data-a="undo">טעיתי, לבטל את הדיווח</button>' : '';
+  const hero = s.n ? `<header class="hero"><div class="in"><h1>היי ${esc(c.name)}, תראה כמה עלית</h1></div>${hill(c)}</header><div class="nums"><div><div><b>${s.n}</b>${s.n == 1 ? 'אימון' : 'אימונים'}</div><div><b>${s.m}</b>דקות</div>${s.won ? `<div><b>${s.won}</b>${s.won == 1 ? 'שבוע שניצחת' : 'שבועות שניצחת'}</div>` : ''}</div></div>`
+    : `<header class="hero"><div class="in first"><div><h1>היי ${esc(c.name)}, השביל שלך מתחיל כאן</h1><p style="margin-top:10px">אני לא מצפה שלא תפספס אף אימון. אני כן מצפה שלא תיעלם.</p><p style="margin-top:6px"><b>אביב</b></p></div><img src="../assets/aviv.png" alt="אביב"></div></header>`;
+  let card;
+  if (c.mode == 'end') card = `<section class="card"><h2>סיימת את הדרך איתי</h2><p>כל מה שבנית נשאר שלך. תמשיך לזוז.</p><button class="go" data-a="nav" data-v="prog">לראות את כל הדרך</button></section>`;
+  else if (c.mode == 'hold') card = `<section class="card"><h2>אתה בהפסקה</h2><p>הכל שמור ומחכה לך. כשתרצה לחזור, תכתוב לי.</p><button class="go" data-a="say" data-v="hold">לכתוב לאביב שחזרתי</button></section>`;
+  else if (c.paused) card = `<div class="stop"><h2>עוצרים רגע</h2><p>אמרת שכאב לך. לא רצים עד שאביב חוזר אליך.</p><p><b>כאב בחזה, סחרחורת או קוצר נשימה חריג?</b> פונים מיד לעזרה רפואית (מד"א 101). לא מחכים לתשובה מאביב.</p></div><button class="go" data-a="say" data-v="pain">לכתוב לאביב איפה כואב</button>${undo}`;
+  else card = (J ? (isDone(J) ? `<div class="say">זה אימון מספר ${s.n} שלך. נשאר רק לספר לאביב.</div><button class="go" data-a="say" data-v="done">לשלוח לאביב בוואטסאפ</button>${undo}` : `<div class="say">בסדר גמור. אימון אחד לא הורס תהליך. ממשיכים לאימון הבא.</div><button data-a="say" data-v="miss">לכתוב לאביב מה קרה</button>${undo}`) : '') +
+    (x ? `<section class="card"><div class="col tight"><h2>${J ? 'האימון הבא' : 'האימון שלך'}: ${esc(x.t)}</h2><p class="soft">${when(k, x)}. ${x.m} דקות בסך הכל.</p></div>${steps(x)}${x.r ? '<p class="soft">מבחן הדיבור: תגיד משפט שלם בקול. לא יצא? תאט.</p>' : ''}<button class="go" data-a="done" data-i="${i}">סיימתי</button><button class="txt" data-a="miss" data-i="${i}">לא יצא לי הפעם</button></section>`
+      : `<section class="card"><h2>סיימת את השבוע</h2><p>אביב עובר על הדיווחים שלך ומכין את השבוע הבא. הוא יופיע כאן.</p></section>`);
+  return `${hero}<div class="wrap"><div class="col">${card}</div>
+  ${!c.mode && !c.paused ? `<section class="col"><h2>השבוע שלך</h2>${strip(k, 'pick')}${key}${opens.length > 1 ? '<p class="soft">רוצה להחליף סדר? תלחץ על אימון אחר.</p>' : ''}</section>` : ''}
+  ${nx && !c.mode && !c.paused ? `<section class="item" style="border:0;padding:0;grid-template-columns:70px minmax(0,1fr)">${medal(nx)}<div class="col" style="gap:7px"><p><b>${left(nx)}</b>${nx.key == 'run' ? ', והמדליה הבאה היא' : ' למדליה'} "${nx.name}"</p><div class="bar"><i style="width:${Math.max(4, nx.have / nx.goal * 100)}%"></i></div></div></section>` : ''}
+  <section class="col"><h2>השביל שלך</h2><p class="soft">2 אימונים בשבוע? ניצחת. פספסת? העיגול נשאר ריק וממשיכים.</p>${trail(c)}</section><p class="say">אנחנו לא מחפשים להיות מושלמים. אנחנו מחפשים להיות ברצף!</p>
+  <p class="soft">${c.weeks.length < 2 ? 'טיפ: תשמור את העמוד במסך הבית של הטלפון, וככה הוא תמיד אצלך. ' : ''}העמוד הזה אישי, אל תעביר את הקישור. מה שאתה מדווח נשמר בגוגל, ורק אתה ואביב רואים. <a href="../privacy.html">פרטיות</a></p></div>`;
+}
+
+/* ---------- coach ---------- */
+const pill = s => `<span class="pill ${s.k}">${s.label}</span>`, alive = s => !['hold', 'end'].includes(s.k);
+const rows = () => S.C.map(c => ({ c, s: status(c, now()) }));
+function coach() { return U.open && C(U.open) ? detail(C(U.open)) : U.tab == 'table' ? table() : U.tab == 'tpl' ? (U.lib ? libView() : U.tpl ? tplEdit(S.T.find(t => t.id == U.tpl)) : tplList()) : home(); }
+function home() {
+  const R = rows(), red = R.filter(r => r.s.k == 'pain' || r.s.k == 'gone'), wait = R.filter(r => r.s.k == 'wait'), act = R.filter(r => alive(r.s)), week = act.filter(r => L.reports(r.c).some(o => isDone(o.x) && diff(now(), o.x.at) < 7)), n = red.length + wait.length;
+  const news = act.filter(r => r.s.k != 'pain').flatMap(r => L.reports(r.c).filter(o => !o.x.seen && diff(now(), o.x.at) < 2).map(o => ({ ...o, c: r.c }))).sort((a, b) => b.x.at - a.x.at);
+  const sec = (t, col, l, btn) => l.length ? `<section class="col"><div class="sec"><i style="background:${col}"></i><h2>${t} (${l.length})</h2></div><div class="list">${l.map(btn).join('')}</div></section>` : '', nm = (c, t) => `<button class="name" data-a="open" data-id="${c.id}">${esc(c.name)}<span>${esc(t)}</span></button>`;
+  return `<header class="head"><div class="wrap"><h1>${n ? `${many(n, 'לקוח אחד מחכה', 'לקוחות מחכים')} לך` : 'הכל מטופל. אף אחד לא מחכה לך'}</h1><div class="kpi"><button data-a="filter" data-v="all"><b>${act.length}</b>פעילים</button><button data-a="filter" data-v="all"><b>${week.length}</b>התאמנו ב-7 ימים</button><button data-a="filter" data-v="gone"><b>${R.filter(r => r.s.k == 'gone').length}</b>נעלמו</button></div></div></header><div class="wrap wide"><div class="two"><div class="col" style="gap:28px">
+  ${sec('צריכים אותך עכשיו', '#a63a2b', red, ({ c, s }) => `<div class="item">${nm(c, s.why)}<button data-a="wa" data-id="${c.id}">הודעה</button></div>`)}
+  ${sec('לאשר שבוע הבא', '#d9a02b', wait, ({ c }) => `<div class="item">${nm(c, offer(c).why)}<button class="dk" data-a="ok" data-id="${c.id}">לאשר</button></div>`)}</div>
+  ${sec('דיווחים חדשים', '#2f7d54', news.slice(0, 10), o => `<div class="item">${nm(o.c, isDone(o.x) ? `${FEEL[o.x.feel].e} ${FEEL[o.x.feel].t}, ${o.x.mins} דקות. ${ago(diff(now(), o.x.at))}${o.x.note ? `. "${o.x.note}"` : ''}` : `לא יצא לו האימון. ${ago(diff(now(), o.x.at))}`)}<button data-a="cheer" data-id="${o.c.id}" data-w="${o.wi}" data-i="${o.i}">${isDone(o.x) ? 'לפרגן' : 'הודעה'}</button></div>`) || '<p class="soft">אין דיווחים חדשים.</p>'}</div></div>`;
+}
+const FS = [['all', 'הכל'], ['pain', 'כאב'], ['gone', 'נעלם'], ['wait', 'לאשר'], ['new', 'חדש'], ['ok', 'פעיל'], ['hold', 'בהפסקה'], ['end', 'סיים']];
+function body() {
+  const q = U.q.trim(), rank = Object.fromEntries(FS.map((f, i) => [f[0], i])), lastN = s => s.last ?? 999;
+  const l = rows().filter(r => (U.f == 'all' || r.s.k == U.f) && r.c.name.includes(q)).sort((a, b) => (U.sort == 'state' ? rank[a.s.k] - rank[b.s.k] : U.sort == 'last' ? lastN(b.s) - lastN(a.s) : U.sort == 'week' ? b.c.weeks.length - a.c.weeks.length : 0) || a.c.name.localeCompare(b.c.name, 'he'));
+  return l.length ? l.map(({ c, s }) => { const r = L.rate(c, now()); return `<tr data-a="open" data-id="${c.id}"><td><button class="name" data-a="open" data-id="${c.id}">${esc(c.name)}</button></td><td>${pill(s)}</td><td>${c.weeks.length}</td><td>${dots(cur(c))}</td><td>${s.last == null ? 'עוד לא' : s.last == 0 ? 'היום' : s.last == 1 ? 'אתמול' : s.last + ' ימים'}</td><td class="more">${r == null ? '' : r + '%'}</td><td class="more">${esc(tplOf(c)?.name)}</td></tr>`; }).join('') : `<tr><td colspan="7">${q ? `אין לקוח בשם "${esc(q)}".` : 'אין לקוחות במצב הזה.'}</td></tr>`;
+}
+function table() {
+  const R = rows(), n = k => k == 'all' ? R.length : R.filter(r => r.s.k == k).length;
+  return `<header class="head"><div class="wrap wide"><h1>הלקוחות שלי</h1></div></header><div class="wrap wide" style="gap:16px"><button class="go" data-a="add">לקוח חדש</button><div class="tools"><input id="q" type="search" placeholder="חיפוש לפי שם" aria-label="חיפוש לפי שם" value="${esc(U.q)}" autocomplete="off"><div class="chips">${FS.filter(f => n(f[0]) || f[0] == U.f).map(([k, t]) => `<button data-a="filter" data-v="${k}" aria-pressed="${U.f == k}">${t} ${n(k)}</button>`).join('')}</div><select id="sort" aria-label="סדר">${[['name', 'לפי א-ב'], ['state', 'לפי מצב, הדחופים למעלה'], ['last', 'מי לא דיווח הכי הרבה זמן'], ['week', 'הוותיקים למעלה']].map(([k, t]) => `<option value="${k}" ${U.sort == k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+  <table><thead><tr><th>שם</th><th>סטטוס</th><th>שבוע</th><th>השבוע</th><th>דיווח</th><th class="more">ביצוע</th><th class="more">תבנית</th></tr></thead><tbody id="tb">${body()}</tbody></table>${key}</div>`;
+}
+const line = (x, i, btn, extra = '') => `<div class="item"><span><b>${i + 1}. ${esc(x.t)}, ${x.m} דקות</b><small>${extra}${esc(x.s.join(' ← '))}</small></span>${btn}</div>`;
+function detail(c) {
+  const s = status(c, now()), k = cur(c), t = tplOf(c), p = s.k == 'wait' ? offer(c) : null, st = stats(c), r = L.rate(c, now()), wd = L.weakDay(c, now()), B = (v, l) => `<button data-a="dtab" data-v="${v}" aria-pressed="${U.dtab == v}">${l}</button>`;
+  const byDay = w => w.map((x, i) => ({ x, i })), plan = () => `${p ? `<section class="col"><h2>הצעה לשבוע ${c.weeks.length + 1}</h2><p>${esc(p.why)}.</p><div class="list">${byDay(p.week.w).map(({ x, i }) => line(x, i, `<button data-a="edit" data-w="draft" data-i="${i}">לשנות</button>`, `יום ${DAYS[x.d]}. `)).join('')}</div><button class="txt end" data-a="addTo" data-w="draft">להוסיף אימון</button><button class="go" data-a="ok" data-id="${c.id}">לאשר ולהציג לו</button></section>` : ''}
+   <section class="col"><h2>שבוע ${c.weeks.length}</h2>${strip(k, 'editDay')}${key}<div class="list">${byDay(k.w).map(({ x, i }) => line(x, i, x.st == 'open' && c.mode != 'end' ? `<button data-a="edit" data-w="cur" data-i="${i}">לשנות</button>` : `<span class="soft">${x.st == 'open' ? '' : colorName[L.color(k, x, now())]}</span>`, `יום ${DAYS[x.d]}. `)).join('')}</div>${s.k != 'wait' && c.mode != 'end' ? '<button class="txt end" data-a="addTo" data-w="cur">להוסיף אימון</button>' : ''}</section>
+   <section class="col"><h2>כל הדרך</h2><div class="grid">${c.weeks.map((w, i) => `<div><b>שבוע ${i + 1}</b>${dots(w)}<span class="soft">${L.minsIn(w)} דקות</span></div>`).reverse().join('')}</div></section>`;
+  const data = () => st.n ? `<div class="two"><section class="col"><h2>עשה ${r}% מהאימונים שלו</h2><div class="bar"><i style="width:${r}%"></i></div><p>${wd ? `נוטה לפספס ביום ${DAYS[wd.d]}: ${wd.miss} מתוך ${wd.n}. אולי כדאי להחליף יום.` : 'אין יום קבוע שהוא מפספס בו.'}</p><p>${L.medals(c).filter(m => m.got).length} מדליות עד היום.</p></section>${charts(c, 0)}</div>` : '<p>עוד אין נתונים. הם יופיעו אחרי האימון הראשון שלו.</p>';
+  const log = () => { const l = L.reports(c); return `<label>הערות פרטיות <small>רק אתה רואה. נשמר לבד.</small><textarea id="note" rows="3">${esc(c.note)}</textarea></label><section class="col"><h2>דיווחים (${l.length})</h2>${l.length ? `<div class="list">${l.slice(0, 30).map(({ x, wi, i }) => `<div class="item"><span><b>${isDone(x) ? `${FEEL[x.feel].e} ${FEEL[x.feel].t}, ${x.mins} דקות${x.km ? `, ${x.km} ק"מ` : ''}` : 'לא יצא לו'}</b><small>שבוע ${wi + 1}, אימון ${i + 1}${x.note ? `. "${esc(x.note)}"` : ''}</small></span><span class="soft">${ago(diff(now(), x.at))}</span></div>`).join('')}</div>` : '<p class="soft">עוד אין דיווחים.</p>'}</section>`; };
+  return `<header class="head"><div class="wrap wide"><button class="end" data-a="back">חזרה</button><div class="row"><h1>${esc(c.name)}</h1>${pill(s)}</div><p>${esc(t?.name)}. ימים: ${c.days.map(d => DAYS[d]).join(', ')}.<br>עד היום ${many(st.n, 'אימון אחד', 'אימונים')} ו-${st.m} דקות.</p></div></header><div class="wrap wide">
+  ${s.k == 'pain' || s.k == 'gone' ? `<div class="stop"><h2>${s.k == 'gone' ? 'שקט מדי' : 'כאב'}</h2><p>${s.why}.${s.k == 'pain' && L.reports(c)[0]?.x.note ? ` הוא כתב: "${esc(L.reports(c)[0].x.note)}"` : ''}</p></div>` : ''}
+  <div class="col"><button class="go" data-a="wa" data-id="${c.id}">הודעה בוואטסאפ</button><div class="row eq">${c.paused ? '<button class="dk" data-a="resume">אפשר לו להמשיך</button>' : ''}<button data-a="see">מה הוא רואה</button><button data-a="more">פרטים וסטטוס</button></div></div>
+  <div class="seg lite">${B('plan', 'תוכנית')}${B('data', 'נתונים')}${B('log', 'דיווחים')}</div>${U.dtab == 'data' ? data() : U.dtab == 'log' ? log() : plan()}</div>`;
+}
+/* ---------- templates and library ---------- */
+function tplList() {
+  return `<header class="head"><div class="wrap"><h1>התבניות שלי</h1><p>שינוי כאן משפיע על לקוחות חדשים ועל השבועות הבאים. שבוע שלקוח כבר קיבל לא משתנה.</p></div></header><div class="wrap"><div class="col">${S.T.map(t => { const n = S.C.filter(c => c.tpl == t.id).length; return `<section class="card"><div class="col tight"><h2>${esc(t.name)}</h2><p class="soft">${esc(t.who)}</p><p>${many(t.weeks.length, 'שבוע אחד', 'שבועות')}, ${n ? many(n, 'לקוח אחד', 'לקוחות') : 'אין עליה לקוחות'}</p></div><div class="row eq"><button class="dk" data-a="tpl" data-id="${t.id}">לערוך</button><button data-a="tplCopy" data-id="${t.id}">לשכפל</button></div></section>`; }).join('')}<button class="go" data-a="tplNew">תבנית חדשה</button></div>
+  <section class="col"><h2>ספריית האימונים</h2><p>אימון שבנית פעם אחת, ומוסיפים אותו לכל לקוח בלחיצה. יש בה ${S.lib.length} אימונים.</p><button data-a="lib">לפתוח את הספרייה</button></section>
+  <section class="col"><button class="txt end" data-a="export">להעתיק את כל התבניות כטקסט</button><button class="txt bad end" data-a="logout">לצאת מהמערכת במכשיר הזה</button></section></div>`;
+}
+function tplEdit(t) {
+  return `<header class="head"><div class="wrap"><button class="end" data-a="back">חזרה לתבניות</button><h1>${esc(t.name)}</h1></div></header><div class="wrap"><div class="col"><label>שם התבנית<input id="tn" maxlength="40" value="${esc(t.name)}"></label><label>למי היא מתאימה<input id="tw" maxlength="80" value="${esc(t.who)}"></label><label>מה בא אחריה <small>כשמסיימים אותה, זה מה שיוצע לך</small><select id="tx"><option value="">לחזור על השבוע האחרון</option>${S.T.filter(o => o != t).map(o => `<option value="${o.id}" ${o.id == t.next ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>${t.next && S.T.some(o => o.id == t.next) && t.weeks.at(-1).length && !L.follow(t, S.T) ? '<p class="soft">אין בה שבוע שמתאים כצעד הבא (קצת יותר קשה, לא קפיצה), אז יוצע לך לחזור על השבוע האחרון.</p>' : ''}</div>
+  ${t.weeks.map((w, wi) => `<section class="card"><h2>שבוע ${wi + 1}</h2>${w.length ? `<div class="list">${w.map((x, i) => line(x, i, `<button data-a="tEdit" data-w="${wi}" data-i="${i}">לשנות</button>`)).join('')}</div>` : '<p class="soft">אין עדיין אימונים בשבוע הזה.</p>'}<button data-a="tAdd" data-w="${wi}">להוסיף אימון</button><div class="row"><button class="txt" data-a="wCopy" data-w="${wi}">לשכפל שבוע</button>${t.weeks.length > 1 ? `<button class="txt bad" data-a="wDel" data-w="${wi}">למחוק שבוע</button>` : ''}</div></section>`).join('')}
+  <button class="go" data-a="wNew">להוסיף שבוע ${t.weeks.length + 1}</button><p class="soft">מי שמתאמן פעמיים בשבוע מקבל רק את אימונים 1 ו-2.</p><button class="txt bad" data-a="tplDel">למחוק את התבנית</button></div>`;
+}
+const libView = () => `<header class="head"><div class="wrap"><button class="end" data-a="back">חזרה לתבניות</button><h1>ספריית האימונים</h1></div></header><div class="wrap"><button class="go" data-a="libNew">אימון חדש</button><div class="list">${S.lib.map((x, i) => line(x, i, `<button data-a="libEdit" data-i="${i}">לשנות</button>`)).join('')}</div></div>`;
+
+/* ---------- dialogs ---------- */
+const D = $('dlg'), X = '<button class="txt" data-a="x">לסגור</button>', err = '<p class="err" id="er" role="alert"></p>', fail = t => { $('er').textContent = t; $('er').scrollIntoView({ block: 'nearest' }); return 1; };
+function show(h, party) { D.className = party ? 'party' : ''; D.innerHTML = `<div class="col" style="gap:16px">${h}</div>`; if (!D.open) D.showModal(); D.scrollTop = 0; D.querySelector('h2')?.setAttribute('tabindex', -1); D.querySelector('h2')?.focus(); }
+const intl = p => { let d = String(p).replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); return d[0] == '0' ? '972' + d.slice(1) : d; }, waUrl = (p, m) => `https://wa.me/${p}?text=${encodeURIComponent(m)}`;
+const go = u => { if (!window.open(u, '_blank')) location.href = u; };
+/* The client goes straight to WhatsApp. Aviv first sees the text and can change it; the button waits until the change is saved, so the client never opens an old page. */
+const toAviv = m => go(waUrl(CONFIG.phone, m));
+const msg = (m, c) => { E = null; show(`<h2>הודעה ל${esc(c.name)}</h2><textarea class="msg" id="msg" rows="${Math.min(12, Math.max(4, m.split('\n').length + 2))}" aria-label="נוסח ההודעה">${esc(m)}</textarea>${err}<button class="go" data-a="send" data-id="${c.id}">לפתוח בוואטסאפ</button><button data-a="copy">להעתיק</button>${X}`); sendable(); };
+const sendable = () => { const b = D.querySelector('[data-a=send]'); if (b) { b.disabled = K.dirty; b.textContent = !K.dirty ? 'לפתוח בוואטסאפ' : K.state == 'off' ? 'אין חיבור. מנסה שוב' : 'שומר...'; } };
+const LINK = c => new URL('./#' + c.token, location.href).href;
+const welcome = c => `היי ${c.name},\nעברתי על השאלון שלך ובניתי לך את תוכנית העבודה לשבוע הראשון. *יצאנו לדרך!* 🏃‍♂️\n\n📊 *תוכנית האימונים והמעקב האישי שלך:*\n${LINK(c)}\n\n🎯 *שני כללי ברזל לעבודה ביחד:*\n\n1. לא מעניין אותי שתהיה מושלם - מעניין אותי שתתמיד. פספסת אימון? כתוב לי וממשיכים.\n\n2. אחרי כל אימון: אתה שולח לי לכאן צילום מסך מהאפליקציה/שעון + משפט אחד על איך היה. אין לך שעון או אפליקציה? כתוב לי כמה דקות יצאת. משם אני לוקח את ההגה ומכוון אותך.\n\nבוא נשבור את הלופ הזה. תפתח את התוכנית, ותכתוב לי באיזה יום ושעה האימון הראשון שלך!\n\n💪 אביב`;
+function coachMsg(c) { const k = status(c, now()).k; return k == 'pain' ? `היי ${c.name}, ראיתי שכאב לך באימון. איפה כואב, ומתי זה התחיל? לא רצים עד שנדבר.` : k == 'gone' ? `היי ${c.name}, לא שמעתי ממך כמה ימים. הכל טוב? פספסת? לא קרה כלום, פשוט ממשיכים לאימון הבא.` : k == 'hold' ? `היי ${c.name}, מה שלומך? מתי חוזרים לשביל?` : k == 'end' ? `היי ${c.name}, מה קורה? ממשיך לזוז?` : !stats(c).n ? welcome(c) : `היי ${c.name}, האימונים לשבוע ${c.weeks.length} מחכים לך בעמוד שלך:\n${LINK(c)}`; }
+const cheer = (c, x) => `היי ${c.name}, ` + (x.st == 'miss' ? 'ראיתי שהאימון לא יצא. לא קרה כלום. מה עצר אותך? ממשיכים לאימון הבא.' : ({ fire: 'ראיתי שהיה אש! 🔥 ככה ממשיכים.', great: 'אימון מעולה! 💪 תזכור את ההרגשה הזאת.', good: 'ראיתי את האימון. עבודה טובה, ממשיכים! 👍', tough: 'ראיתי שהיה קשה ועשית אותו בכל זאת. זה בדיוק זה. 💪', hard: 'ראיתי שהיה קשה מדי. בסדר גמור, אני אתאים לך. מה היה הכי קשה, הנשימה או הרגליים?', pain: 'ראיתי שכאב לך. איפה כואב, ומתי זה התחיל?' })[x.feel]);
+const dayPick = on => `<div class="days">${D1.map((d, i) => `<button type="button" data-a="day" data-i="${i}" aria-pressed="${on.includes(i)}" aria-label="יום ${DAYS[i]}">${d}</button>`).join('')}</div>`;
+const picked = () => [...D.querySelectorAll('.days [aria-pressed=true]')].map(b => +b.dataset.i);
+
+/* one editor for every workout: in a client's week, in a template, in the library */
+function editor(o) {
+  E = o; const x = o.x;
+  show(`<h2>${o.title}</h2>${o.lib ? '' : '<button data-a="fromLib">לבחור מהספרייה</button>'}<label>סוג אימון<input id="et" list="tl" maxlength="40" value="${esc(x.t)}" autocomplete="off"></label><datalist id="tl">${TYPES.map(t => `<option value="${t}">`).join('')}</datalist>${o.day ? `<label>יום<select id="ed">${DAYS.map((d, i) => `<option value="${i}" ${x.d == i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>` : ''}<label>מה עושים <small>כל שורה היא שלב</small><textarea id="es" rows="5">${esc(x.s.join('\n'))}</textarea></label><div class="pair"><label>דקות בסך הכל<input id="em" type="number" inputmode="numeric" min="1" max="600" value="${x.m || ''}"></label><label>דקות ריצה בלי לעצור<input id="eq" type="number" inputmode="decimal" min="0" max="600" step="0.5" value="${x.r || 0}"></label></div><p class="soft">המספר השני בונה ללקוח את הגרף שעולה. הליכה בלבד? תכתוב 0.</p>${o.lib ? '' : '<label class="ck"><input id="el" type="checkbox"><span>לשמור גם בספרייה</span></label>'}${err}<button class="go" data-a="eSave">לשמור</button>${o.del ? '<button class="txt bad" data-a="eDel">למחוק את האימון</button>' : ''}${X}`);
+}
+const blank = () => ({ t: 'ריצה והליכה', s: [], m: 0, r: 0 });
+function readE() { const o = { t: $('et').value.trim(), s: $('es').value.split('\n').map(t => t.trim()).filter(Boolean), m: Math.round(+$('em').value), r: Math.max(0, +$('eq').value || 0) }; if ($('ed')) o.d = +$('ed').value; return o; }
+const weekOf = w => { const c = C(U.open); if (w == 'draft') return (c.draft ||= L.propose(c, tplOf(c), now(), S.T)).week; return cur(c); };
+const clash = (k, d, but) => k.w.some((x, i) => i != but && x.d == d);
+const PRAISE = { fire: ['אש!', 'ככה זה נראה כשזה מתחבר.'], great: ['מעולה!', 'תזכור את ההרגשה הזאת לפעם הבאה שאין כוח.'], good: ['אימון טוב!', 'עוד צעד על השביל.'], tough: ['כל הכבוד!', 'היה קשה, ויצאת בכל זאת. אלה האימונים שהכי שווים.'], hard: ['עשית את זה', 'גם זה נספר. אביב יראה שהיה קשה מדי ויתאים לך.'] };
+const spark = () => `<div class="spark" aria-hidden="true">${Array.from({ length: 22 }, (_, i) => `<i style="right:${(i * 37 + 9) % 100}%;animation-delay:${(i % 7) * .14}s;${i % 3 ? '' : 'background:#f7f1e3'}"></i>`).join('')}</div>`;
+function nextSlide() { const h = slides.shift(); if (!h) { D.close(); return; } const last = !slides.length; show(`${h}<button class="go" data-a="${last ? 'say' : 'slide'}" data-v="done">${last ? 'לשלוח לאביב בוואטסאפ' : 'הלאה'}</button>${last ? X : ''}`, 1); }
+const medalSlide = m => `${spark()}<div class="new">${medal(m, true)}</div><h2>${m.name}</h2><p style="font-size:20px">${m.text}</p>`;
+function party(c, i, before) {
+  const s = stats(c), k = cur(c), x = k.w[i], p = PRAISE[x.feel], got = L.medals(c).filter(m => m.got && !before.includes(m.id)), done = L.doneIn(k), prev = c.weeks.at(-2), up = prev ? L.minsIn(k) - L.minsIn(prev) : 0, lineR = L.runLine(c), grew = lineR.length > 1 && lineR.at(-1) > lineR.at(-2);
+  slides = [`<p class="face new">${FEEL[x.feel].e}</p><h2>${p[0]}</h2><p style="font-size:20px">${p[1]}</p><p class="huge">${s.n}</p><p>${s.n == 1 ? 'אימון ראשון על השביל' : 'אימונים על השביל'}</p>`, ...got.map(medalSlide)];
+  if (!k.w.some(y => y.st == 'open')) slides.push(`<h2>שבוע ${c.weeks.length} מאחוריך</h2><p class="huge">${L.minsIn(k)}</p><p>דקות ב${done == 1 ? 'אימון אחד' : '-' + done + ' אימונים'}</p><p style="font-size:20px">${grew ? `השבוע רצת הכי הרבה זמן בלי לעצור עד היום: ${mins(lineR.at(-1))}.` : up > 0 && L.minsIn(prev) ? `${up} דקות יותר מהשבוע שעבר.` : done > 1 ? 'ניצחת את השבוע. שמרת על הרצף.' : 'יצאת, וזה מה שחשוב. ממשיכים לשבוע הבא.'}</p>`);
+  nextSlide();
+}
+
+/* ---------- actions. return 1 = the page behind does not need redrawing ---------- */
+const top0 = () => scrollTo(0, 0), T = () => S.T.find(t => t.id == U.tpl), uid = p => p + now().toString(36) + SYNC.rnd(4), okPhone = p => /^\d{11,14}$/.test(intl(p));
+let NEW = null; /* a new client whose answer was lost keeps the same id, so pressing again does not make two */
+const A = {
+  unsee() { U.side = 'coach'; U.me = null; top0(); }, nav(b) { if (U.side == 'client') U.ctab = b.dataset.v; else { U.tab = b.dataset.v; U.open = U.tpl = null; U.lib = false; } top0(); },
+  x() { D.close(); }, slide() { nextSlide(); return 1; }, undoAll() { if (undoS) { const o = JSON.parse(undoS), i = o.c ? S.C.findIndex(c => c.id == o.c.id) : -1; if (i >= 0) S.C[i] = o.c; S.T = o.T; S.lib = o.lib; undoS = null; $('toast').innerHTML = ''; if (U.open && !C(U.open)) U.open = null; if (U.tpl && !T()) U.tpl = null; } },
+  pick(b) { U.pick = +b.dataset.i; U.just = false; $('app').querySelector('.card')?.scrollIntoView({ block: 'center' }); },
+  done(b) { const x = cur(C(U.me)).w[b.dataset.i]; E = { u: x.u }; show(`<h2>איך היה?</h2><div class="feel">${Object.entries(FEEL).map(([k, f]) => `<button data-a="feel" data-v="${k}" aria-pressed="false"><span>${f.e}</span>${f.t}</button>`).join('')}</div><div class="pair"><label>כמה דקות יצאת?<input id="mi" type="number" inputmode="numeric" min="1" max="600" value="${x.m}"></label><label>ק"מ (לא חובה)<input id="km" type="number" inputmode="decimal" min="0" max="100" step="0.1"></label></div><label>משפט אחד לאביב (לא חובה)<input id="nt" maxlength="200" autocomplete="off"></label>${err}<button class="go" data-a="report">לשמור</button>${X}`); return 1; },
+  feel(b) { E.f = b.dataset.v; D.querySelectorAll('.feel button').forEach(e => e.setAttribute('aria-pressed', e == b)); return 1; },
+  report() {
+    const m = Math.round(+$('mi').value), km = +$('km').value; if (!E.f) return fail('תבחר איך היה.'); if (!(m > 0 && m <= 600)) return fail('תכתוב כמה דקות יצאת.'); if (km < 0 || km > 100) return fail('הקילומטרים לא נראים נכון.');
+    const c0 = C(U.me), before = L.medals(c0).filter(x => x.got).map(x => x.id), f = E.f, u = E.u; U.just = { u }; U.pick = null; top0();
+    K.add({ u, k: 'done', feel: f, mins: m, km: km ? Math.round(km * 10) / 10 : 0, note: $('nt').value.trim() }); redo(); const c = C(U.me), i = cur(c).w.findIndex(x => x.u == u); lit = `${c.weeks.length - 1}-${i}`; if (f == 'pain' || i < 0) D.close(); else party(c, i, before);
+  },
+  miss(b) { const u = cur(C(U.me)).w[b.dataset.i].u; U.just = { u }; U.pick = null; K.add({ u, k: 'miss' }); redo(); top0(); },
+  undo() { const x = justOf(C(U.me)); if (x) K.add({ u: x.u, k: 'undo' }); U.just = null; redo(); },
+  say(b) { const c = C(U.me), x = justOf(c), v = b.dataset.v; toAviv(v == 'done' && x ? `היי אביב, סיימתי את אימון ${cur(c).w.indexOf(x) + 1} של שבוע ${c.weeks.length}. ${FEEL[x.feel].t} ${FEEL[x.feel].e}, ${x.mins} דקות${x.km ? `, ${x.km} ק"מ` : ''}.${x.note ? '\n' + x.note : ''}` : v == 'pain' ? 'היי אביב, כאב לי באימון. כואב לי ב' : v == 'hold' ? 'היי אביב, אני מוכן לחזור לשביל!' : 'היי אביב, האימון לא יצא לי הפעם. מה שקרה: '); return 1; },
+  medal(b) { const m = L.medals(C(U.me)).find(x => x.id == b.dataset.id); m.got ? show(`${medal(m)}<h2>${m.name}</h2><p>${m.text}</p><button class="go" data-a="brag" data-id="${m.id}">לשתף עם אביב</button>${X}`, 1) : show(`<div style="width:130px;margin:auto">${medal(m)}</div><h2>${m.name}</h2><p>${m.key == 'back' ? 'את המדליה הזאת מקבלים כשחוזרים אחרי אימון שהתפספס.' : m.key == 'run' && !m.have ? m.text + ' זה עוד יגיע.' : left(m) + (m.key == 'run' ? '. נגיע לשם לאט.' : ' והיא שלך.')}</p>${X}`); return 1; },
+  brag(b) { const m = L.MEDALS.find(x => x.id == b.dataset.id); toAviv(`היי אביב, תראה מה קיבלתי: "${m.name}" 🏅`); return 1; },
+  open(b) { U.open = b.dataset.id; U.dtab = 'plan'; top0(); }, back() { U.open = U.tpl = null; U.lib = false; top0(); }, dtab(b) { U.dtab = b.dataset.v; }, see() { U.me = U.open; U.side = 'client'; U.ctab = 'today'; U.just = U.pick = null; top0(); },
+  filter(b) { U.f = b.dataset.v; if (U.tab != 'table') { U.tab = 'table'; U.q = ''; top0(); } },
+  wa(b) { const c = C(b.dataset.id); msg(coachMsg(c), c); return 1; }, cheer(b) { const c = C(b.dataset.id), x = c.weeks[b.dataset.w].w[b.dataset.i]; x.seen = 1; msg(cheer(c, x), c); },
+  ok(b) { const c = C(b.dataset.id), p = offer(c); if (c.draft) p.week.start = L.nextStart(c, now()); /* a draft may be from yesterday */ if (!p.week.w.length) { toast('השבוע הבא ריק. תוסיף לו אימון.'); return; } mark(c); c.tw = p.tw; if (p.tpl) c.tpl = p.tpl; p.week.w.sort((a, z) => dateOf(p.week, a) - dateOf(p.week, z)); c.weeks.push(p.week); c.draft = null; toast(`שבוע ${c.weeks.length} אושר ל${c.name}`, 1); msg(coachMsg(c), c); },
+  resume() { mark(); const c = C(U.open); c.paused = false; c.resumed = now(); toast(`${c.name} יכול להמשיך`, 1); },
+  more() { const c = C(U.open); show(`<h2>${esc(c.name)}</h2><label>שם<input id="nn" maxlength="40" value="${esc(c.name)}" autocomplete="off"></label><label>טלפון<input id="np" type="tel" dir="ltr" maxlength="20" value="${esc(c.phone)}" autocomplete="off"></label><label>תבנית<select id="nk">${S.T.map(t => `<option value="${t.id}" ${t.id == c.tpl ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><div class="col" style="gap:5px"><p><b>ימי אימון</b> <span class="soft">מהשבוע הבא</span></p>${dayPick(c.days)}</div>${err}<button class="go" data-a="saveMore">לשמור</button><div class="row eq">${c.mode ? '<button class="dk" data-a="mode" data-v="">להחזיר לפעיל</button>' : '<button data-a="mode" data-v="hold">להעביר להפסקה</button><button data-a="mode" data-v="end">סיים ליווי</button>'}</div><div class="row"><button class="txt" data-a="more2">הקישור שלו</button>${c.mode == 'end' ? '<button class="txt bad" data-a="kill">למחוק לגמרי</button>' : ''}</div>${X}`); return 1; },
+  day(b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') != 'true'); return 1; },
+  saveMore() { const c = C(U.open), n = $('nn').value.trim(), d = picked(); if (!n) return fail('חסר שם.'); if (!okPhone($('np').value)) return fail('הטלפון לא נראה מלא.'); if (d.length < 2 || d.length > 3) return fail('תבחר 2 או 3 ימים.'); mark(); if ($('nk').value != c.tpl) { c.tpl = $('nk').value; c.tw = -1; } Object.assign(c, { name: n, phone: $('np').value.trim(), days: d, draft: null }); D.close(); toast('נשמר', 1); },
+  mode(b) { const c = C(U.open); mark(); if (c.mode && !b.dataset.v) { c.resumed = now(); cur(c).start = cur(c).w.some(x => x.st != 'open') ? cur(c).start : L.sod(now()); } c.mode = b.dataset.v; D.close(); toast(`${c.name}: ${status(c, now()).label}`, 1); },
+  add() { const d = new Date(), iso = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, 0)).join('-'), ok = S.T.filter(t => t.weeks.every(w => w.length > 1)); show(`<h2>לקוח חדש</h2><label>שם<input id="nn" maxlength="40" autocomplete="off"></label><label>טלפון<input id="np" type="tel" dir="ltr" maxlength="20" autocomplete="off"></label><label>תבנית<select id="nk">${ok.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label><div class="col" style="gap:5px"><p><b>באילו ימים הוא מתאמן?</b> <span class="soft">2 או 3 ימים</span></p>${dayPick([])}</div><label>מתחיל בתאריך<input id="nd" type="date" value="${iso}"></label><label class="ck"><input id="nc" type="checkbox"><span>בדקתי בשאלון שאין פציעה או מגבלה רפואית שצריך לברר קודם</span></label>${err}<button class="go" data-a="create">ליצור עמוד</button>${X}`); return 1; },
+  async create(b) {
+    const name = $('nn').value.trim(), phone = $('np').value.trim(), days = picked(); if (!name) return fail('חסר שם.'); if (!okPhone(phone)) return fail('חסר טלפון מלא.'); if (days.length < 2 || days.length > 3) return fail('תבחר 2 או 3 ימים.'); if (!$('nd').value) return fail('חסר תאריך התחלה.'); if (!$('nc').checked) return fail('קודם תבדוק בשאלון שאין פציעה או מגבלה.');
+    const t = S.T.find(x => x.id == $('nk').value), start = new Date($('nd').value + 'T00:00').getTime(), c = { id: uid('n'), name, phone, tpl: t.id, days, tw: 0, weeks: [L.makeWeek(t.weeks[0], days, start)], paused: false, mode: '', note: '', token: K.token() };
+    if (b.disabled) return 1; b.disabled = true; b.textContent = 'יוצר...'; NEW = NEW?.name == name && NEW.phone == phone ? { ...c, id: NEW.id, token: NEW.token } : c;
+    try { await K.create(NEW); } catch (e) { b.disabled = false; b.textContent = 'ליצור עמוד'; if (e.code == 'auth') { D.close(); K.sync(1); } else fail('לא נוצר. תבדוק אינטרנט ותלחץ שוב.'); return 1; }
+    const n = C(NEW.id); NEW = null; U.open = n.id; U.dtab = 'plan'; top0(); render(); msg(welcome(n), n);
+  },
+  editDay(b) { return A.edit({ dataset: { w: 'cur', i: b.dataset.i } }); },
+  edit(b) { const k = weekOf(b.dataset.w), i = +b.dataset.i; editor({ title: 'לשנות אימון', x: k.w[i], day: 1, save: n => clash(k, n.d, i) ? 'כבר יש אימון ביום הזה.' : void Object.assign(k.w[i], n), del: k.w.length > 1 && (() => k.w.splice(i, 1)) }); return 1; },
+  addTo(b) { const k = weekOf(b.dataset.w); if (k.w.length > 4) { toast('5 אימונים בשבוע זה המקסימום.'); return; } const s0 = new Date(k.start).getDay(), d = [0, 1, 2, 3, 4, 5, 6].map(i => (s0 + i) % 7).filter(d => !clash(k, d)), later = d.find(v => b.dataset.w == 'draft' || diff(dateOf(k, { d: v }), now()) >= 0); editor({ title: 'להוסיף אימון', x: { ...blank(), d: later ?? d[0] }, day: 1, save: n => clash(k, n.d, -1) ? 'כבר יש אימון ביום הזה.' : void k.w.push({ ...n, st: 'open' }) }); return 1; },
+  fromLib() { const d = $('ed') && +$('ed').value; if (d != null) E.x = { ...E.x, d }; show(`<h2>לבחור מהספרייה</h2><div class="list">${S.lib.map((x, i) => line(x, i, `<button data-a="take" data-i="${i}">לבחור</button>`)).join('') || '<p>הספרייה ריקה.</p>'}</div>${X}`); return 1; },
+  take(b) { editor({ ...E, x: { ...L.copy(S.lib[b.dataset.i]), d: E.x.d } }); return 1; },
+  eSave() { const n = readE(); if (!n.t) return fail('חסר סוג אימון.'); if (!n.s.length) return fail('תכתוב לפחות שלב אחד.'); if (!(n.m > 0 && n.m <= 600)) return fail('כמה דקות האימון בסך הכל?'); if (n.r > n.m) return fail('דקות הריצה גדולות מהאימון כולו.'); mark(); const bad = E.save(n); if (bad) return fail(bad); if ($('el')?.checked) { const { d, ...x } = n; S.lib.push(x); } D.close(); toast('נשמר', 1); },
+  eDel() { mark(); E.del(); D.close(); toast('האימון נמחק', 1); },
+  tpl(b) { U.tpl = b.dataset.id; top0(); }, lib() { U.lib = true; top0(); },
+  tplCopy(b) { mark(); const t = L.copy(S.T.find(t => t.id == b.dataset.id)); t.id = uid('t'); t.name = (t.name + ' (עותק)').slice(0, 40); S.T.push(t); U.tpl = t.id; top0(); toast('נוצר עותק. תשנה לו שם', 1); },
+  tplNew() { mark(); const t = { id: uid('t'), name: 'תבנית חדשה', who: '', weeks: [[]] }; S.T.push(t); U.tpl = t.id; top0(); },
+  tplDel() { const n = S.C.filter(c => c.tpl == U.tpl).length; if (n) { toast(`יש עליה ${many(n, 'לקוח אחד', 'לקוחות')}. קודם תעביר אותם לתבנית אחרת.`); return; } if (S.T.length < 2) { toast('צריך להישאר לפחות עם תבנית אחת.'); return; } mark(); S.T = S.T.filter(t => t.id != U.tpl); U.tpl = null; top0(); toast('התבנית נמחקה', 1); },
+  tEdit(b) { const w = T().weeks[b.dataset.w], i = +b.dataset.i; editor({ title: 'לשנות אימון', x: w[i], save: n => void (w[i] = n), del: () => w.splice(i, 1) }); return 1; },
+  tAdd(b) { const w = T().weeks[b.dataset.w]; if (w.length > 4) { toast('5 אימונים בשבוע זה המקסימום.'); return; } editor({ title: 'להוסיף אימון', x: blank(), save: n => void w.push(n) }); return 1; },
+  wCopy(b) { mark(); const w = T().weeks, i = +b.dataset.w; w.splice(i + 1, 0, L.copy(w[i])); toast(`שבוע ${i + 1} שוכפל`, 1); }, wDel(b) { mark(); T().weeks.splice(+b.dataset.w, 1); toast('השבוע נמחק', 1); }, wNew() { mark(); const w = T().weeks; w.push(L.copy(w.at(-1))); toast('נוסף שבוע, העתק של הקודם. עכשיו תשנה אותו', 1); },
+  libNew() { editor({ title: 'אימון חדש', lib: 1, x: blank(), save: n => void S.lib.unshift(n) }); return 1; }, libEdit(b) { const i = +b.dataset.i; editor({ title: 'לשנות אימון', lib: 1, x: S.lib[i], save: n => void (S.lib[i] = n), del: () => S.lib.splice(i, 1) }); return 1; },
+  export() { show(`<h2>התבניות שלך</h2><div class="msg" id="msg">${esc(S.T.map(t => `## ${t.name}\n${t.who}\n` + t.weeks.map((w, i) => `שבוע ${i + 1}\n` + w.map((x, j) => `  אימון ${j + 1}: ${x.t}, ${x.m} דקות, ${x.r} ברצף. ${x.s.join(' | ')}`).join('\n')).join('\n')).join('\n\n'))}</div><button class="go" data-a="copy">להעתיק</button>${X}`); return 1; },
+  send(b) { const t = $('msg').value.trim(); if (t) go(waUrl(intl(C(b.dataset.id).phone), t)); return 1; },
+  async logout() { if (K.dirty) { toast('רגע, עוד שומר. תנסה שוב בעוד כמה שניות.'); return; } await K.logout(); S = { C: [], T: [], lib: [] }; Object.assign(U, { side: 'coach', tab: 'today', open: null, tpl: null, lib: false }); render(); },
+  async login(b) { if (b.disabled) return; const c = $('code').value; if (!c) { $('er').textContent = 'תכתוב את הקוד.'; return; } b.disabled = true; b.textContent = 'נכנס...'; try { await K.login(c); } catch (e) { $('er').textContent = ({ code: 'הקוד לא נכון.', wait: 'יותר מדי ניסיונות. תחכה 15 דקות ותנסה שוב.', setup: 'עוד לא הוגדר קוד. בגיליון: שביל ההתמדה, להגדיר קוד כניסה.' })[e.code] || 'אין חיבור לשרת. תבדוק אינטרנט ותנסה שוב.'; b.disabled = false; b.textContent = 'להיכנס'; } },
+  retry() { K.sync(1); return 1; },
+  more2() { const c = C(U.open); show(`<h2>הקישור של ${esc(c.name)}</h2><div class="msg" id="msg">${esc(LINK(c))}</div><button class="go" data-a="copy">להעתיק</button><p class="soft">הקישור הגיע למישהו אחר? תחליף אותו. הישן יפסיק לעבוד, ותצטרך לשלוח לו את החדש.</p>${err}<button class="txt bad" data-a="newLink">להחליף קישור</button>${X}`); return 1; },
+  async newLink(b) { b.disabled = true; try { const c = C(U.open); await K.link(c.id); msg(`היי ${c.name}, זה הקישור החדש לעמוד שלך. הישן כבר לא עובד:\n${LINK(C(c.id))}`, C(c.id)); } catch { b.disabled = false; fail('לא הצליח. תבדוק אינטרנט ותנסה שוב.'); } },
+  kill() { const c = C(U.open); show(`<h2>למחוק את ${esc(c.name)} לגמרי?</h2><p>האימונים, הדיווחים וההערות יימחקו מהמערכת ומהגיליון, והקישור יפסיק לעבוד. אי אפשר לבטל.</p>${err}<button class="bad" data-a="kill2">כן, למחוק לגמרי</button>${X}`); return 1; },
+  async kill2(b) { if (K.dirty) { fail('עוד שומר שינוי קודם. תנסה שוב בעוד כמה שניות.'); return; } b.disabled = true; try { await K.del(U.open); U.open = null; undoS = null; D.close(); toast('נמחק'); render(); } catch { b.disabled = false; fail('לא נמחק. תבדוק אינטרנט ותנסה שוב.'); } },
+  async copy(b) { const m = $('msg'), t = m.value ?? m.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'הועתק'; } catch { m.select ? m.select() : getSelection().selectAllChildren(m); b.textContent = 'הטקסט מסומן. תעתיק אותו'; } return 1; }
+};
+const NAV = { client: [['today', 'היום'], ['prog', 'ההתקדמות שלי']], coach: [['today', 'היום'], ['table', 'לקוחות'], ['tpl', 'תבניות']] };
+const plain = (h, p, b = '') => `<header class="hero"><div class="in" style="padding-bottom:26px"><h1>${h}</h1><p>${p}</p></div></header><div class="wrap">${b}</div>`;
+const loginView = () => `<header class="head"><div class="wrap"><h1>היי אביב</h1><p>תכתוב את הקוד שלך. המכשיר יזכור אותך ל-90 יום.</p></div></header><form class="wrap" id="lf"><input name="username" value="aviv" autocomplete="username" hidden><label>קוד כניסה<input id="code" type="password" autocomplete="current-password" dir="ltr"></label>${err}<button class="go" data-a="login" type="submit">להיכנס</button></form>`;
+/* the thin line on top: only when there is something to say */
+function topBar() {
+  const t = ME ? (K?.waiting && K.state == 'off' ? 'הדיווח שמור בטלפון. הוא יישלח לבד כשיהיה אינטרנט.' : '') : U.side == 'client' ? '' : K.state == 'off' ? (K.dirty ? 'אין חיבור. השינוי שמור במכשיר ויישלח לבד.' : 'אין חיבור. זה המידע מהפעם האחרונה.') : '';
+  $('top').innerHTML = !ME && U.side == 'client' ? `<div class="demo"><div class="row" style="display:flex;justify-content:space-between"><b>ככה ${esc(C(U.me)?.name)} רואה. לצפייה בלבד</b><button data-a="unsee">חזרה</button></div></div>` : t ? `<div class="net" role="status">${t}</div>` : '';
+}
+function render() {
+  const me = U.side == 'client'; let h, nav = true; const c = me && C(U.me);
+  if (ME && !K) { h = plain('חסר חלק מהקישור', 'תפתח שוב את הקישור שאביב שלח לך בוואטסאפ, ותוודא שהעתקת את כולו.'); nav = false; }
+  else if (ME && K.state == 'link') { h = plain('הקישור הזה לא פעיל', 'אולי אביב שלח לך קישור חדש. תבדוק בוואטסאפ, או תכתוב לו.', '<button class="go" data-a="hello">לכתוב לאביב</button>'); nav = false; }
+  else if (!ME && K.state == 'login') { h = loginView(); nav = false; }
+  else if (ME ? !c : !K.S) { h = plain(K.state == 'off' ? 'אין חיבור כרגע' : ME ? 'פותח את השביל שלך...' : 'טוען את הלקוחות...', K.state == 'off' ? 'מנסה שוב לבד. כדאי לבדוק אינטרנט.' : 'זה לוקח כמה שניות.'); nav = false; }
+  else h = me ? client() : S.C.length || U.tab != 'today' ? coach() : plain('המערכת מוכנה', 'עכשיו מוסיפים את הלקוח הראשון.', '<button class="go" data-a="add">לקוח חדש</button><button data-a="nav" data-v="tpl">קודם לעבור על התבניות</button>');
+  $('app').innerHTML = h; $('nav').hidden = !nav; $('nav').innerHTML = nav ? NAV[U.side].map(([v, t]) => `<button data-a="nav" data-v="${v}" ${(me ? U.ctab : U.tab) == v ? 'aria-current="page"' : ''}>${t}</button>`).join('') : '';
+  if (me && c && nav) placeOnHill(c); lit = null; topBar(); if (!ME) K.touch(); sendable();
+}
+A.hello = () => { toAviv('היי אביב, הקישור לעמוד האימונים שלי לא נפתח.'); return 1; };
+const redo = () => { const c = K.view(); S.C = c ? [c] : []; };
+const LOOK = ['done', 'miss', 'undo', 'say', 'brag', 'report'], typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && $('app').contains(document.activeElement);
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.getAttribute('type') == 'submit') return; const a = b.dataset.a; if (!ME && U.side == 'client' && LOOK.includes(a)) { toast('זו רק תצוגה. הלקוח לוחץ אצלו.'); return; }
+  if (['see', 'report', 'miss', 'undo', 'cheer', 'nav'].includes(a)) { undoS = null; $('toast').innerHTML = ''; } /* undo never reaches back over a later change */
+  const r = A[a](b); if (r instanceof Promise || r) return; render();
+});
+document.addEventListener('submit', e => { e.preventDefault(); A.login(e.target.querySelector('[data-a=login]')); });
+document.addEventListener('input', e => { const i = e.target.id; if (i == 'q') { U.q = e.target.value; $('tb').innerHTML = body(); } if (['note', 'tn', 'tw'].includes(i)) { undoS = null; $('toast').innerHTML = ''; } if (i == 'note') { C(U.open).note = e.target.value; K.touch(); } if (i == 'tn' || i == 'tw') { T()[i == 'tn' ? 'name' : 'who'] = e.target.value; K.touch(); } });
+document.addEventListener('change', e => { const i = e.target.id; if (i == 'sort') { U.sort = e.target.value; $('tb').innerHTML = body(); } if (i == 'tx') { mark(); T().next = e.target.value; e.target.blur(); render(); } });
+D.addEventListener('click', e => { if (e.target == D && !D.querySelector('input,textarea')) D.close(); });
+D.addEventListener('close', () => { E = null; if (!ME) K.release(); });
+
+if (ME) {
+  const old = SYNC.store.get('shvil-token'), h = location.hash.slice(1), t = /^[\w-]{30,80}$/.test(h) ? h : old;
+  if (t) { SYNC.store.set('shvil-token', t); if (!h) history.replaceState(null, '', '#' + t); K = SYNC.Client(t, () => { redo(); render(); if (K.err == 'bad') toast('אביב שינה את האימון הזה בינתיים. תבדוק את התוכנית.'); }); redo(); }
+  addEventListener('hashchange', () => location.reload());
+} else {
+  K = SYNC.Coach((small, clash) => { S = K.S || S; if (U.open && !C(U.open)) U.open = null; if (U.side == 'client' && !C(U.me)) U.side = 'coach'; if (small || typing()) { topBar(); sendable(); } else render(); if (clash) toast('זה השתנה ממכשיר אחר. מוצגת הגרסה העדכנית.'); }, () => D.open && !!E?.save); S = K.S || S;
+}
+render(); let day = L.sod(now());
+if (K) {
+  K.sync(1); const wake = () => { if (document.hidden) return; if (day != L.sod(now())) { day = L.sod(now()); if (!D.open && !typing()) render(); } K.sync(1); };
+  document.addEventListener('visibilitychange', wake); addEventListener('online', wake); setInterval(wake, ME ? 180000 : 60000);
+  addEventListener('beforeunload', e => { if (!ME && K.dirty && K.state != 'off') e.preventDefault(); });
+}
+}
