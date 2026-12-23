@@ -21,15 +21,16 @@ function applyOp(c, o) {
   else if (x.st == 'open') { Object.assign(x, o.k == 'miss' ? { st: 'miss', at: o.at } : { st: 'done', feel: o.feel, mins: o.mins, km: o.km, note: o.note, at: o.at }); if (o.feel == 'pain') c.paused = true; }
 }
 function Client(token, changed) {
-  const key = 'shvil-me-' + token.slice(0, 12), v = store.get(key) || {}; let me = v.me || null, q = v.q || [], push = v.push || {}, busy = false, timer, state = 'ok', err = '';
-  const keep = () => store.set(key, { me, q, push }), view = () => { if (!me) return null; const c = inn(copy(me)); q.forEach(o => applyOp(c, o)); c.id = 'me'; return c; };
+  const key = 'shvil-me-' + token.slice(0, 12), v = store.get(key) || {}; let me = v.me || null, q = v.q || [], push = v.push || {}, who = v.who || {}, busy = false, timer, state = 'ok', err = '';
+  const keep = () => store.set(key, { me, q, push, who }), view = () => { if (!me) return null; const c = inn(copy(me)); q.forEach(o => applyOp(c, o)); c.id = 'me'; return c; };
   async function sync() {
-    if (busy) return; busy = true; clearTimeout(timer); const sent = q.slice(0, 30), was = J(me) + J(push) + state + err; let again = 0;
-    try { const r = sent.length ? await call({ a: 'do', t: token, ops: sent }) : await call({ a: 'me', t: token }); me = r.me; push = r.push || {}; q = q.filter(o => !sent.includes(o)); state = 'ok'; err = r.bad?.length ? 'bad' : ''; if (q.length) again = 50; }
+    if (busy) return; busy = true; clearTimeout(timer); const sent = q.slice(0, 30), was = J(me) + J(push) + J(who) + state + err; let again = 0;
+    try { const r = sent.length ? await call({ a: 'do', t: token, ops: sent }) : await call({ a: 'me', t: token }); me = r.me; push = r.push || {}; who = r.who || {}; q = q.filter(o => !sent.includes(o)); state = 'ok'; err = r.bad?.length ? 'bad' : ''; if (q.length) again = 50; }
     catch (e) { if (e.code == 'link') { state = 'link'; } else { state = 'off'; again = q.length || !me ? 8000 : 0; } }
-    busy = false; keep(); if (again) timer = setTimeout(sync, again); if (sent.length || was != J(me) + J(push) + state + err) changed(); err = '';
+    busy = false; keep(); if (again) timer = setTimeout(sync, again); if (sent.length || was != J(me) + J(push) + J(who) + state + err) changed(); err = '';
   }
-  return { view, sync, id: token.slice(0, 12), get push() { return push; }, async setPush(b) { const r = await call({ a: 'push', t: token, ...b }); push = r.push; keep(); return r; }, add(o) { q.push({ id: rnd(16), at: Date.now(), ...o }); keep(); sync(); }, get state() { return state; }, get err() { return err; }, get waiting() { return q.length; } };
+  return { view, sync, id: token.slice(0, 12), get push() { return push; }, get who() { return who; }, async setPush(b) { const r = await call({ a: 'push', t: token, ...b }); push = r.push; keep(); return r; },
+    async setName(name) { const r = await call({ a: 'name', t: token, name }); me = r.me; keep(); }, async setPic(id, img) { const r = await call({ a: 'pic', t: token, img }); me = r.me; keep(); return me.pic; }, async pics() { return (await call({ a: 'mypics', t: token })).pics; }, add(o) { q.push({ id: rnd(16), at: Date.now(), ...o }); keep(); sync(); }, get state() { return state; }, get err() { return err; }, get waiting() { return q.length; } };
 }
 
 /* ---- coach: S is what is on the screen, B is what the server has. Only the differences are sent. ---- */
@@ -43,8 +44,8 @@ function rebase(srv, base, mine) {
   return o;
 }
 function Coach(changed, hold) {
-  const K = 'shvil-coach'; let v = store.get(K) || {}, s = v.s || null, B = v.B || null, S = v.S || null, push = v.push || {}, busy = false, timer, state = 'ok', late = null;
-  const keep = () => s ? store.set(K, { s, B, S, push }) : store.del(K);
+  const K = 'shvil-coach'; let v = store.get(K) || {}, s = v.s || null, B = v.B || null, S = v.S || null, push = v.push || {}, who = v.who || {}, busy = false, timer, state = 'ok', late = null;
+  const keep = () => s ? store.set(K, { s, B, S, push, who }) : store.del(K);
   const patch = () => { const C = []; for (const c of S.C) { const b = B.C.find(x => x.id == c.id); if (!b) continue; ids(c); const f = {}; for (const k of FIELDS) if (J(c[k]) != J(b[k])) f[k] = c[k] ?? null; const w = J(c.weeks) != J(b.weeks), o = out(c); if (f.draft) f.draft = o.draft; if (w || Object.keys(f).length) C.push({ id: c.id, f, ...(w ? { weeks: o.weeks, base: b.weeks.length } : {}) }); } const T = J(S.T) != J(B.T) || J(S.lib) != J(B.lib); return C.length || T ? { C, ...(T ? { T: S.T, lib: S.lib, rev: B.rev } : {}) } : null; };
   const dirty = () => !!(S && B && patch());
   /* sent = the copy the answer belongs to */
@@ -65,21 +66,23 @@ function Coach(changed, hold) {
       const r = p ? await call({ a: 'save', s, ...p }) : await call({ a: 'all', s });
       if (!s) { busy = false; return; }
       later(() => {
-        if (r.push) push = r.push; if (!p && !S) { S = { C: [], T: null, lib: null }; B = { C: [], T: null, lib: null, rev: 0 }; }
+        if (r.push) push = r.push; if (r.who) who = r.who; if (!p && !S) { S = { C: [], T: null, lib: null }; B = { C: [], T: null, lib: null, rev: 0 }; }
         take(r, p && sent); if (!S.T) { S.T = DATA.templates(); S.lib = DATA.library(S.T); } state = 'ok'; done(); changed(0, r.clash?.length);
       });
     } catch (e) { busy = false; if (e.code == 'auth') { s = null; state = 'login'; changed(); } else { state = 'off'; keep(); if (p || !S) timer = setTimeout(() => sync(pull), 8000); changed(1); } }
   }
   return {
-    get S() { return S; }, id: 'coach', get push() { return push; }, async setPush(b) { const r = await call({ a: 'cpush', s, ...b }); push = { ...push, ...r.push }; keep(); return r; }, get state() { return s ? state : 'login'; }, get dirty() { return dirty() || busy && state == 'saving'; }, sync,
+    get S() { return S; }, id: 'coach', get push() { return push; }, get who() { return who; }, async setPush(b) { const r = await call({ a: 'cpush', s, ...b }); push = { ...push, ...r.push }; keep(); return r; },
+    async setName(name) { who = (await call({ a: 'who', s, name })).who; keep(); }, async pics(ids) { return (await call({ a: 'pics', s, ids })).pics; },
+    async setPic(id, img) { const { pic } = await call({ a: 'cpic', s, id, img }); if (id == 'coach') who = { ...who, pic }; else [S, B].forEach(o => { const c = o.C.find(c => c.id == id); if (c) c.pic = pic; }); keep(); return pic; }, get state() { return s ? state : 'login'; }, get dirty() { return dirty() || busy && state == 'saving'; }, sync,
     touch() { if (!S) return; keep(); if (dirty()) { if (state == 'ok') { state = 'saving'; } clearTimeout(timer); timer = setTimeout(sync, 500); } },
     release() { if (late) { const f = late; late = null; f(); } },
     async login(code) { const r = await call({ a: 'login', code }); s = r.s; state = 'ok'; keep(); await sync(1); },
-    async logout(e) { const t = s; s = S = B = null; push = {}; clearTimeout(timer); store.del(K); try { await call({ a: 'logout', s: t, e }); } catch { } },
+    async logout(e) { const t = s; s = S = B = null; push = {}; who = {}; clearTimeout(timer); store.del(K); try { await call({ a: 'logout', s: t, e }); } catch { } },
     token: () => rnd(40),
     async create(c) { const r = await call({ a: 'create', s, c: out(ids(c)) }); const n = inn(r.c); if (!B.C.some(x => x.id == n.id)) { B.C.push(copy(n)); S.C.push(n); } keep(); },
     async link(id) { const r = await call({ a: 'link', s, id, token: rnd(40) }), t = r.c.token; [S, B].forEach(o => o.C.find(c => c.id == id).token = t); if (push.on) delete push.on[id]; keep(); },
-    async del(id) { await call({ a: 'del', s, id }); [S, B].forEach(o => o.C = o.C.filter(c => c.id != id)); keep(); }
+    async del(id) { await call({ a: 'del', s, id, sure: true }).catch(e => { if (e.code != 'nobody') throw e; }); /* already gone: an answer that was lost, or another device */ [S, B].forEach(o => o.C = o.C.filter(c => c.id != id)); keep(); }
   };
 }
 const api = { Client, Coach, rebase, inn, out, applyOp, store, rnd };
