@@ -10,6 +10,8 @@
     fire: { e: '🔥', t: 'היה אש' }, great: { e: '💪', t: 'אימון מעולה' }, good: { e: '👍', t: 'אימון טוב' },
     tough: { e: '😮‍💨', t: 'קשה, אבל עשיתי' }, hard: { e: '🥵', t: 'קשה מדי' }, pain: { e: '🤕', t: 'כאב לי' }
   };
+  /* minutes he ran without stopping in this workout. In a test it is what he reported. */
+  const ran = x => !isDone(x) ? 0 : x.k == 'test-min' ? +x.res || 0 : full(x) ? x.r || 0 : 0;
   const isDone = x => x.st == 'done', full = x => isDone(x) && x.mins >= x.m * 0.8;
   const doneIn = k => k.w.filter(isDone).length, won = k => doneIn(k) >= 2;
   const minsIn = k => k.w.reduce((s, x) => s + (isDone(x) ? +x.mins || 0 : 0), 0);
@@ -25,15 +27,15 @@
     const list = all(c), d = list.filter(o => isDone(o.x)).sort((a, b) => a.x.at - b.x.at);
     let streak = 0, best = 0;
     c.weeks.forEach((k, i) => { if (won(k)) best = Math.max(best, ++streak); else if (i < c.weeks.length - 1 || !k.w.some(x => x.st == 'open')) streak = 0; });
-    const runs = d.filter(o => full(o.x) && o.x.r > 0).map(o => o.x.r), missed = list.filter(o => o.x.st == 'miss').map(o => o.x.at);
+    const runs = d.map(o => ran(o.x)).filter(Boolean), missed = list.filter(o => o.x.st == 'miss').map(o => o.x.at);
     return {
       n: d.length, m: c.weeks.reduce((s, k) => s + minsIn(k), 0), km: Math.round(c.weeks.reduce((s, k) => s + kmIn(k), 0) * 10) / 10,
       won: c.weeks.filter(won).length, streak, best, longest: Math.max(0, ...d.map(o => +o.x.mins || 0)), bestWeek: Math.max(0, ...c.weeks.map(minsIn)),
-      run0: runs[0] || 0, run: Math.max(0, ...runs), back: missed.length && d.some(o => o.x.at > Math.min(...missed)) ? 1 : 0
+      run0: runLine(c).find(Boolean) || 0, run: Math.max(0, ...runs), back: missed.length && d.some(o => o.x.at > Math.min(...missed)) ? 1 : 0
     };
   }
   /* Longest run so far, week by week. It only holds or rises. */
-  function runLine(c) { let m = 0; return c.weeks.map(k => m = Math.max(m, ...k.w.filter(x => full(x)).map(x => x.r || 0), 0)); }
+  function runLine(c) { let m = 0; return c.weeks.map(k => m = Math.max(m, ...k.w.map(ran), 0)); }
 
   const MEDALS = [
     ['w1', 'n', 1, 'האימון הראשון', 'הכי קשה היה להתחיל. התחלת.'], ['k1', 'won', 1, 'השבוע הראשון שניצחת', '2 אימונים בשבוע אחד. זה כל המשחק.'],
@@ -42,12 +44,15 @@
     ['k4', 'won', 4, '4 שבועות שניצחת', 'חודש של שבועות טובים.'], ['m500', 'm', 500, '500 דקות', 'יותר מ-8 שעות של תנועה.'],
     ['r10', 'run', 10, '10 דקות ברצף', 'ריצה של 10 דקות בלי לעצור.'], ['w25', 'n', 25, '25 אימונים', '25 פעמים שיצאת מהבית.'],
     ['r20', 'run', 20, '20 דקות ברצף', 'ריצה של 20 דקות בלי לעצור.'], ['m1000', 'm', 1000, '1,000 דקות', 'אלף דקות. אף אחד לא עשה אותן בשבילך.'],
-    ['k13', 'won', 13, '13 שבועות שניצחת', 'אתה כבר לא מחפש מוטיבציה. אתה פשוט מתאמן.'], ['w50', 'n', 50, '50 אימונים', '50 אימונים. זה מי שאתה עכשיו.']
+    ['k13', 'won', 13, '13 שבועות שניצחת', 'אתה כבר לא מחפש מוטיבציה. אתה פשוט מתאמן.'], ['w50', 'n', 50, '50 אימונים', '50 אימונים. זה מי שאתה עכשיו.'],
+    ['r30', 'run', 30, '30 דקות ברצף', 'חצי שעה של ריצה בלי לעצור.'], ['k26', 'won', 26, '26 שבועות שניצחת', 'חצי שנה של שבועות טובים.'], ['w100', 'n', 100, '100 אימונים', '100 פעמים שיצאת מהבית.'], ['m3000', 'm', 3000, '3,000 דקות', '50 שעות של תנועה.'],
+    ['r60', 'run', 60, '60 דקות ברצף', 'שעה שלמה של ריצה בלי לעצור.'], ['k52', 'won', 52, '52 שבועות שניצחת', 'שנה שלמה של שבועות טובים.'], ['w200', 'n', 200, '200 אימונים', '200 פעמים שיצאת מהבית.']
   ].map(([id, key, goal, name, text]) => ({ id, key, goal, name, text }));
-  /* Someone who already ran 18 minutes on day one does not get a medal for 5. */
+  /* Someone who already ran 18 minutes on day one does not get a medal for 5, and someone who trains with him for years does not get one for starting. */
+  const FIRST = ['w1', 'k1', 'm100', 'r5'];
   function medals(c) {
     const s = stats(c);
-    return MEDALS.filter(m => m.key != 'run' || !s.run0 || s.run0 < m.goal).map(m => ({ ...m, have: s[m.key], got: s[m.key] >= m.goal }));
+    return MEDALS.filter(m => !(c.since && FIRST.includes(m.id))).filter(m => m.key != 'run' || (s.run0 ? s.run0 < m.goal : !c.since)).map(m => ({ ...m, have: s[m.key], got: s[m.key] >= m.goal }));
   }
   function nextMedal(c) {
     const l = medals(c).filter(m => !m.got && m.key != 'back' && (m.key != 'run' || m.have));
@@ -72,7 +77,7 @@
     const why = pain ? 'היה לו כאב השבוע. מוצע אותו שבוע שוב, תבדוק לפני שאתה מאשר' : hard > 1 ? 'היה לו קשה מדי פעמיים. מוצע אותו שבוע שוב'
       : end ? 'סיים את כל התבנית. מוצע השבוע האחרון שוב, כדאי לערוך' : up ? `${did}. מוצע לעלות לשבוע הבא` : `${did}. מוצע אותו שבוע שוב`;
     if (f) return { tpl: f.nx.id, tw: f.i, up: true, end: false, why: `סיים את "${tpl.name}". מוצע לעבור ל"${f.nx.name}", שבוע ${f.i + 1}`, week: makeWeek(f.nx.weeks[f.i], c.days, nextStart(c, now)) };
-    return { tw: to, up: up && !end, end, why, week: makeWeek(tpl.weeks[to], c.days, nextStart(c, now)) };
+    return { tw: to, up: up && !end, end, did, why, week: makeWeek(tpl.weeks[to], c.days, nextStart(c, now)) };
   }
 
   const lastTouch = c => Math.max(cur(c).start, c.resumed || 0, ...all(c).map(o => o.x.at || 0));
@@ -85,6 +90,7 @@
     if (c.paused) return out('pain', 'כאב', 'דיווח על כאב. האימונים שלו עצורים עד שתחליט');
     if (late && q >= (c.days.length < 3 ? 5 : 4)) return out('gone', 'נעלם', `${last ?? q} ימים בלי דיווח`);
     if (!open || diff(now, k.start) >= 7) return out('wait', 'לאשר', open ? 'השבוע נגמר ונשארו אימונים' : 'סיים את השבוע');
+    if (!stats(c).n && c.since) return out('ok', 'פעיל', 'המעקב התחיל. מחכה לדיווח הראשון');
     if (!stats(c).n) return out('new', 'חדש', diff(k.start, now) > 0 ? 'עוד לא התחיל' : 'מחכה לאימון הראשון');
     return out('ok', 'פעיל', `עשה ${doneIn(k)} מתוך ${k.w.length} השבוע`);
   }
@@ -95,6 +101,6 @@
     const by = {}; all(c).forEach(o => { if (o.x.st == 'open' && diff(o.date, now) >= 0) return; const b = by[o.x.d] ||= { d: o.x.d, n: 0, miss: 0 }; b.n++; if (!isDone(o.x)) b.miss++; });
     return Object.values(by).filter(b => b.n >= 3 && b.miss / b.n >= 0.5).sort((a, b) => b.miss / b.n - a.miss / a.n)[0] || null;
   }
-  const api = { DAY, sod, add, diff, copy, FEEL, isDone, full, doneIn, won, minsIn, kmIn, dateOf, cur, all, reports, color, stats, runLine, MEDALS, medals, nextMedal, nextStart, makeWeek, propose, follow, ago, status, rate, weakDay };
+  const api = { DAY, sod, add, diff, copy, ran, FEEL, isDone, full, doneIn, won, minsIn, kmIn, dateOf, cur, all, reports, color, stats, runLine, MEDALS, medals, nextMedal, nextStart, makeWeek, propose, follow, ago, status, rate, weakDay };
   if (typeof module != 'undefined') module.exports = api; else root.L = api;
 })(this);
