@@ -3,12 +3,14 @@
    Lead = { id, name, phone, ig, mail, src, block, at, st, next: { k, at }, tries, t0, step, f0, round, a: { answers }, log: [{ at, k, ... }], won, pay, dnc } */
 (function (root) {
   const ST = { new: 'חדש', try: 'מנסה להשיג', set: 'נקבעה שיחה', think: 'מתלבט', won: 'סגר', later: 'לא עכשיו', no: 'לא רלוונטי' }, OPEN = ['new', 'try', 'set', 'think', 'later'];
-  const WHY = ['מחיר', 'אין זמן', 'צריך להתייעץ', 'רוצה לחשוב', 'בריאות או פציעה', 'מתאמן במקום אחר', 'לא מתאים לליווי', 'אחר'];
+  const WHY = ['מחיר', 'אין זמן', 'צריך להתייעץ', 'רוצה לחשוב', 'בריאות או פציעה', 'מתאמן במקום אחר', 'לא מתאים לליווי', 'טלפון תקול', 'אחר'], ENDW = ['מחיר', 'אין זמן', 'השיג את המטרה', 'בריאות או פציעה', 'לא היה מרוצה', 'הפסיק לענות', 'אחר'], HOW = ['ביט', 'העברה', 'אשראי', 'מזומן'], HEAT = { 3: 'חם', 2: 'פושר', 1: 'קר' };
   const SRC = ['אינסטגרם', 'דף הנחיתה', 'וואטסאפ', 'פייסבוק', 'המלצה', 'פנייה שלי', 'אחר'];
-  /* try = days since the first call, for every call he did not answer. fu = days since the talk, when he is thinking. back = days until "not now" comes back */
-  const RULES = { try: [0, 1, 3, 7], fu: [1, 3, 7], back: 30, hour: 16.5, price: 350 };
+  /* stuck = days in one stage, and then he is marked. try = days since the first call, for every call he did not answer. fu = days since the talk, when he is thinking. back = days until "not now" comes back */
+  const RULES = { try: [0, 1, 3, 7], fu: [1, 3, 7], back: 30, hour: 16.5, price: 350, stuck: { new: 1, try: 10, set: 10, think: 14 } };
   const H = 36e5, DAY = 24 * H, TZ = 'Asia/Jerusalem', F = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  function il(t) { const p = Object.fromEntries(F.formatToParts(t).map(x => [x.type, x.value])), day = `${p.year}-${p.month}-${p.day}`; return { day, h: +p.hour + p.minute / 60, hm: `${p.hour}:${p.minute}`, dow: new Date(day + 'T12:00:00Z').getUTCDay(), wall: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) }; }
+  /* the clock of a phone is slow at this, and every number asks for the same moments again and again */
+  const MEM = new Map(), il = t => { let x = MEM.get(t = +t); if (!x) { if (MEM.size > 3e4) MEM.clear(); MEM.set(t, x = ilOf(t)); } return x; };
+  function ilOf(t) { const p = Object.fromEntries(F.formatToParts(t).map(x => [x.type, x.value])), day = `${p.year}-${p.month}-${p.day}`; return { day, h: +p.hour + p.minute / 60, hm: `${p.hour}:${p.minute}`, dow: new Date(day + 'T12:00:00Z').getUTCDay(), wall: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) }; }
   const plus = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * DAY).toISOString().slice(0, 10), gap = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / DAY);
   /* the moment it is that hour in Israel, in summer and in winter */
   function at(day, h) { const want = Date.parse(day + 'T00:00:00Z') + Math.round(h * 60) * 6e4; let t = want - 2 * H; for (let i = 0; i < 2; i++) t += want - il(t).wall; return t; }
@@ -47,14 +49,55 @@
     log(l, now, 'talk', { r, price: !!o.price || r == 'won', why: o.why || '' }); l.tries = 0; l.t0 = null;
     if (r == 'later') return wait(l, now, o.at, R, o.why); if (r == 'no') return close(l, now, 'no', o.why);
     if (r == 'think') { l.st = 'think'; l.why = o.why; l.step = 0; l.f0 = il(now).day; l.next = { k: 'fu', at: o.at || ahead(l.f0, R.fu[0], now, R) }; return l; }
-    l.st = 'won'; l.next = null; l.why = ''; l.won = { at: now, steps: {} }; return log(l, now, 'won', { sum: R.price });
+    l.st = 'won'; l.next = null; l.why = ''; l.won = { at: now, v: 2, steps: {} }; return log(l, now, 'won', { sum: R.price });
   }
-  const STEPS = ['pay', 'doc', 'hi', 'client'], left = l => l.st == 'won' ? STEPS.filter(s => !l.won.steps[s]) : [];
-  function step(l, s, now) { l.won.steps[s] = now; if (s == 'pay' && !l.pay) { l.pay = { start: il(now).day, n: 0 }; paid(l, now); } return l; }
-  /* month by month from the day he started. 31 falls back to the last day of a short month */
-  const dueOf = l => { const [y, m, d] = l.pay.start.split('-').map(Number), e = new Date(Date.UTC(y, m + l.pay.n, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + l.pay.n, Math.min(d, e), 12)).toISOString().slice(0, 10); };
-  function paid(l, now, R = RULES) { l.pay.n++; return log(l, now, 'paid', { sum: R.price }); }
-  const stop = (l, now) => { l.pay.end = il(now).day; return log(l, now, 'end'); }, owes = (l, now) => !!l.pay && !l.pay.end && dueOf(l) <= il(now).day;
+  /* closing. Who closed before the longer list (no v) stays with the four steps he had */
+  const STEPS = ['pay', 'date', 'doc', 'hi', 'contact', 'receipt', 'client'], OLD = ['pay', 'doc', 'hi', 'client'], stepsOf = l => l.won?.v ? STEPS : OLD, left = l => l.st == 'won' ? stepsOf(l).filter(s => !l.won.steps[s]) : [];
+  function step(l, s, now, o = {}, R = RULES) { l.won.steps[s] = now; if (s == 'pay' && !l.pay) { l.pay = { start: il(now).day, price: [{ from: il(now).day, sum: o.price || o.sum || R.price }], pays: [], pause: [] }; paid(l, now, R, o); } return l; }
+
+  /* ---------- the book of payments. pay = { start, price: [{ from, sum }], pays: [{ i, at, sum, how }], pause: [{ from, to }], end, why }
+     i = the month it pays for, 0 is the first. A refund is a minus. how 'waive' = Aviv gave up on the rest. ---------- */
+  function book(l, R = RULES) {
+    const p = l.pay; if (!p || p.pays) return p; /* from the days there was only a count: what was written down comes in, a month with no record has no date (at 0), nothing is made up */
+    const old = l.log.filter(x => x.k == 'paid'), sum = old.length ? old[old.length - 1].sum : R.price, n = p.n || 0, miss = Math.max(0, n - old.length); p.price = [{ from: p.start, sum }]; p.pays = Array.from({ length: n }, (_, i) => i < miss ? { i, at: 0, sum, how: '' } : { i, at: old[old.length - n + i].at, sum: old[old.length - n + i].sum, how: '' }); p.pause = []; delete p.n; return p;
+  }
+  /* month by month from the day he started. 31 falls back to the last day of a short month. A freeze pushes everything after it */
+  const monthOn = (day, n) => { const [y, m, d] = day.split('-').map(Number), e = new Date(Date.UTC(y, m + n, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(d, e), 12)).toISOString().slice(0, 10); };
+  const FAR = '9999-12-31';
+  function due(l, i) { const p = book(l); let d = monthOn(p.start, i); for (const z of p.pause) if (z.from <= d) { if (!z.to) return FAR; d = plus(d, gap(z.from, z.to)); } return d; }
+  const priceOn = (l, day) => { const p = book(l); return (p.price.filter(x => x.from <= day).pop() || p.price[0]).sum; }, got = (l, i) => book(l).pays.filter(x => x.i == i && x.sum > 0).reduce((s, x) => s + x.sum, 0);
+  const settled = (l, i) => book(l).pays.some(x => x.i == i && x.how == 'waive') || got(l, i) >= priceOn(l, due(l, i)), cur = l => { let i = 0; while (i < 600 && settled(l, i)) i++; return i; }, dueOf = l => due(l, cur(l));
+  const frozen = (l, day) => book(l).pause.some(z => z.from <= day && (!z.to || z.to > day)), ended = (l, day) => !!l.pay.end && l.pay.end <= day;
+  /* o = { sum, how, i }. More than one month: the rest goes to the months after it */
+  function paid(l, now, R = RULES, o = {}) {
+    const p = book(l, R); let i = o.i ?? cur(l), need = () => Math.max(0, priceOn(l, due(l, i)) - got(l, i)), rest = o.sum ?? need(); const sum = rest;
+    for (let k = 0; rest > 0 && k < 60; k++) { const x = Math.min(rest, need()); if (x) { p.pays.push({ i, at: now, sum: x, how: o.how || '' }); rest -= x; } if (rest > 0) i++; } return log(l, now, 'paid', { sum, how: o.how || '' });
+  }
+  function waive(l, now, i = cur(l)) { book(l).pays.push({ i, at: now, sum: 0, how: 'waive' }); return log(l, now, 'waive'); }
+  function refund(l, now, sum) { const p = book(l), last = p.pays.filter(x => x.sum > 0).pop(); p.pays.push({ i: last ? last.i : 0, at: now, sum: -Math.abs(sum), how: 'refund' }); return log(l, now, 'refund', { sum }); }
+  function freeze(l, now, to) { const p = book(l), d = il(now).day; p.pause.push(to ? { from: d, to } : { from: d }); return log(l, now, 'pause', to ? { for: at(to, 9) } : {}); }
+  function thaw(l, now) { const p = book(l), d = il(now).day, z = p.pause.find(z => z.from <= d && (!z.to || z.to > d)); if (z) { if (z.from == d) p.pause.splice(p.pause.indexOf(z), 1); else z.to = d; } return log(l, now, 'thaw'); }
+  /* from the next month he still has to pay. What was already paid does not change */
+  function reprice(l, now, sum) { const p = book(l), d0 = dueOf(l), from = d0 == FAR ? il(now).day : d0; p.price = p.price.filter(x => x.from < from); p.price.push({ from: p.price.length ? from : p.start, sum }); return log(l, now, 'price', { sum }); }
+  const stop = (l, now, why = '') => { book(l); l.pay.end = il(now).day; if (why) l.pay.why = why; return log(l, now, 'end', { why }); }, owes = (l, now) => { if (!l.pay || l.pay.end) return false; const d = il(now).day; return !frozen(l, d) && dueOf(l) <= d; };
+  /* one line in the report. s: late, soon (a week ahead), ok, pause, end */
+  function sub(l, now) {
+    const p = book(l), d = il(now).day, i = cur(l), next = due(l, i), ps = p.pays.filter(x => x.sum), total = ps.reduce((s, x) => s + x.sum, 0), end = ended(l, d); let debt = 0, from = '';
+    if (!end && !frozen(l, d)) for (let k = i; k < i + 60 && due(l, k) <= d; k++) if (!settled(l, k)) { debt += priceOn(l, due(l, k)) - got(l, k); from ||= due(l, k); }
+    return { l, s: end ? 'end' : frozen(l, d) ? 'pause' : debt ? 'late' : gap(d, next) <= 7 ? 'soon' : 'ok', next, debt, days: from ? gap(from, d) : 0, price: priceOn(l, d), total, months: Math.max(0, gap(p.start, end ? p.end : d)) / 30.44, part: !!got(l, i) };
+  }
+  /* what happened with him in one calendar month ('2027-01') */
+  function cell(l, ym, now) {
+    const p = book(l), d = il(now).day, a = ym + '-01', z = monthOn(a, 1); if (p.start >= z) return null; let hit = null;
+    for (let i = 0; i < 600; i++) { const x = due(l, i); if (x >= z) break; if (x < a) continue; if (p.end && x >= p.end && !got(l, i)) break; hit = { i, due: x, got: got(l, i), price: priceOn(l, x), s: settled(l, i) ? 'paid' : got(l, i) ? 'part' : x <= d ? 'late' : 'next' }; if (hit.s != 'paid') break; }
+    if (hit) return hit; if (p.pause.some(q => q.from < z && (!q.to || q.to > a))) return { s: 'pause' }; return p.end && p.end < z ? { s: 'end' } : null;
+  }
+  const payers = L => L.filter(l => l.pay), liveOn = (l, day) => l.pay && book(l).start <= day && !ended(l, day) && !frozen(l, day), mrrOn = (L, day) => L.filter(l => liveOn(l, day)).reduce((s, l) => s + priceOn(l, day), 0), cash = (l, from, to) => l.pay ? book(l).pays.filter(x => x.at >= from && x.at < to).reduce((s, x) => s + x.sum, 0) : 0;
+  function subs(L, now) {
+    const rows = payers(L).map(l => sub(l, now)), d = il(now).day, ym = d.slice(0, 7), on = rows.filter(r => r.s != 'end' && r.s != 'pause'), late = rows.filter(r => r.s == 'late'); let want = 0, have = 0;
+    for (const { l } of rows) { const c = cell(l, ym, now); if (c?.price) { want += c.price; have += Math.min(c.got, c.price); } } const G = { late: 0, soon: 1, ok: 2, pause: 3, end: 4 };
+    return { rows: rows.sort((a, b) => G[a.s] - G[b.s] || b.days - a.days || (a.next < b.next ? -1 : 1)), active: on.length, paused: rows.filter(r => r.s == 'pause').length, mrr: on.reduce((s, r) => s + r.price, 0), late: late.length, debt: late.reduce((s, r) => s + r.debt, 0), want, have };
+  }
   /* he asked not to be contacted. Everything stops, for good */
   function never(l, now) { close(l, now, 'no', 'ביקש לא לפנות'); l.dnc = true; return l; }
   function reopen(l, now) { if (l.dnc) return l; l.st = 'try'; l.tries = 0; l.t0 = null; l.step = 0; l.next = { k: 'call', at: now }; return log(l, now, 'open'); }
@@ -74,19 +117,45 @@
   const pct = (a, b) => b ? Math.round(a / b * 100) : null, avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null;
   /* from = the first moment, to = the first moment after. Rates follow the people, not the events, so they never pass 100% */
   function numbers(L, from, to, R = RULES) {
-    const inn = x => x.at >= from && x.at < to, ev = L.flatMap(l => l.log.filter(inn).map(x => ({ ...x, l }))), of = k => ev.filter(x => x.k == k), first = (l, f) => l.log.find(f), ppl = f => L.filter(l => { const x = first(l, f); return x && inn(x); });
+    const ALL = L, inn = x => x.at >= from && x.at < to; L = ALL.filter(l => !l.won?.x); const ev = L.flatMap(l => l.log.filter(inn).map(x => ({ ...x, l }))), of = k => ev.filter(x => x.k == k), first = (l, f) => l.log.find(f), ppl = f => L.filter(l => { const x = first(l, f); return x && inn(x); });
     const came = L.filter(inn), talked = ppl(x => x.k == 'talk'), heard = ppl(x => x.k == 'talk' && x.price), isWon = l => !!l.won, won = L.filter(l => l.won && inn(l.won)), no = of('talk').filter(x => x.r != 'won'), why = {};
     no.forEach(x => { if (x.why) why[x.why] = (why[x.why] || 0) + 1; }); const src = SRC.map(s => { const a = came.filter(l => l.src == s); return { s, n: a.length, won: a.filter(isWon).length }; }).filter(x => x.n).sort((a, b) => b.won - a.won || b.n - a.n);
     const quick = came.map(l => first(l, x => ['noans', 'talk', 'msg'].includes(x.k))).map((x, i) => x && (x.at - came[i].at) / 6e4).filter(x => x != null).sort((a, b) => a - b);
     return { leads: came.length, dials: of('noans').length + of('noshow').length + of('talk').length, talks: of('talk').length, offers: of('talk').filter(x => x.price).length, won: won.length, refused: no.filter(x => x.r != 'think').length, thinking: no.filter(x => x.r == 'think').length, noshow: of('noshow').length, set: of('set').length,
-      money: of('paid').reduce((s, x) => s + x.sum, 0), why: Object.entries(why).sort((a, b) => b[1] - a[1]), src,
+      money: ALL.reduce((s, l) => s + cash(l, from, to), 0), why: Object.entries(why).sort((a, b) => b[1] - a[1]), src,
       funnel: [came.length, came.filter(l => first(l, x => x.k == 'talk')).length, came.filter(l => first(l, x => x.k == 'talk' && x.price)).length, came.filter(isWon).length],
       close: pct(talked.filter(isWon).length, talked.length), closeOffer: pct(heard.filter(isWon).length, heard.length), talked: talked.length,
       days: avg(won.map(l => (l.won.at - l.at) / DAY)), fus: avg(won.map(l => { const t = first(l, x => x.k == 'talk'); return l.log.filter(x => x.at > t.at && x.at < l.won.at && ['msg', 'talk', 'noans'].includes(x.k)).length; })), fast: quick.length ? Math.round(quick[quick.length >> 1]) : null };
   }
   const today = now => [at(il(now).day, 0), at(plus(il(now).day, 1), 0)], month = (now, back = 0) => { const [y, m] = il(now).day.split('-').map(Number), f = k => new Date(Date.UTC(y, m - 1 - back + k, 1, 12)).toISOString().slice(0, 10); return [at(f(0), 0), at(f(1), 0)]; };
+  /* ---------- lists that run the day ---------- */
+  const touched = l => { for (let i = l.log.length; i--;) if (!['later', 'no', 'won', 'end'].includes(l.log[i].k)) return l.log[i].at; return l.at; };
+  /* since when he is in the stage he is in */
+  function stageAt(l) { let st = '', t = l.at; for (const x of l.log) { const s = x.k == 'in' ? st ? 'try' : 'new' : x.k == 'noans' || x.k == 'noshow' ? st == 'think' ? st : 'try' : x.k == 'set' ? 'set' : x.k == 'talk' ? x.r : x.k == 'open' ? 'try' : x.k == 'later' || x.k == 'no' || x.k == 'won' ? x.k : x.k == 'msg' && st == 'new' ? 'try' : st; if (s != st) { st = s; t = x.at; } } return t; }
+  const inStage = (l, now) => gap(il(stageAt(l)).day, il(now).day), stuck = (l, now, R = RULES) => open(l) && !l.dnc && l.st in R.stuck && inStage(l, now) > R.stuck[l.st], overdue = (l, now) => open(l) && !l.dnc && l.st != 'new' && il(l.next.at).day < il(now).day, heard = l => l.log.some(x => x.k == 'talk' && x.price);
+  const VIEWS = { new: ['לא טופלו', (l) => l.st == 'new'], late: ['באיחור', overdue], offer: ['שמעו מחיר', l => open(l) && heard(l)], stuck: ['תקועים', stuck], week: ['חוזרים השבוע', (l, now) => l.st == 'later' && l.next.at < now + 7 * DAY], hot: ['חמים', l => open(l) && l.heat == 3] };
+  const fits = (l, f, now) => (!f.st?.length || f.st.includes(l.st)) && (!f.src?.length || f.src.includes(l.src)) && (!f.heat?.length || f.heat.includes(l.heat || 0)) && (!f.days || l.at >= now - f.days * DAY) && (!f.heard || heard(l));
+
+  /* ---------- the professional numbers. Every number carries its people ---------- */
+  const PER = { w: 'שבוע', m: 'חודש', q: 'רבעון', y: 'שנה' };
+  function span(per, now, back = 0) { const d = il(now).day, [y, m] = d.split('-').map(Number), f = (Y, M) => new Date(Date.UTC(Y, M - 1, 1, 12)).toISOString().slice(0, 10); if (per == 'w') { const a = plus(d, -il(now).dow - 7 * back); return [a, plus(a, 7)]; } if (per == 'm') return [f(y, m - back), f(y, m - back + 1)]; if (per == 'q') { const q = Math.floor((m - 1) / 3) * 3 + 1 - 3 * back; return [f(y, q), f(y, q + 3)]; } return [f(y - back, 1), f(y - back + 1, 1)]; }
+  /* the same number of days, one period before: half a month is never compared to a whole one */
+  function spans(per, now, back = 0) { const [a, z] = span(per, now, back), d = plus(il(now).day, 1), to = z < d ? z : d, [pa, pz] = span(per, now, back + 1), n = gap(a, to), full = to == z, pt = full ? pz : plus(pa, n) < pz ? plus(pa, n) : pz; return { a, to, z, pa, pt, n, full, all: gap(a, z) }; }
+  function stats(ALL, from, to) {
+    const L = ALL.filter(l => !l.won?.x), inn = x => x.at >= from && x.at < to, first = (l, f) => l.log.find(f), T = x => x.k == 'talk', O = x => x.k == 'talk' && x.price, came = L.filter(inn), won = L.filter(l => l.won && inn(l.won)), isWon = l => !!l.won;
+    const reach = [() => true, l => first(l, x => ['noans', 'noshow', 'talk', 'msg', 'set'].includes(x.k)), l => first(l, x => x.k == 'set' || x.k == 'talk'), l => first(l, T), l => first(l, O), isWon], funnel = reach.map(f => came.filter(f));
+    const talked = L.filter(l => { const x = first(l, T); return x && inn(x); }), offered = L.filter(l => { const x = first(l, O); return x && inn(x); }), ev = L.flatMap(l => l.log.filter(inn).map(x => ({ ...x, l }))), of = (...k) => ev.filter(x => k.includes(x.k)), dials = of('noans', 'noshow', 'talk'), talks = of('talk');
+    const wait = came.map(l => { const x = first(l, x => ['noans', 'talk', 'msg', 'set'].includes(x.k)); return x && (x.at - l.at) / 6e4; }).filter(x => x != null).sort((a, b) => a - b), why = {}; talks.filter(x => x.r != 'won' && x.why).forEach(x => { const w = why[x.why] ||= { t: x.why, L: new Set() }; w.L.add(x.l); });
+    const src = [...new Set(came.map(l => l.src))].map(s => { const a = came.filter(l => l.src == s); return { s, L: a, talked: a.filter(l => first(l, T)).length, won: a.filter(isWon), money: a.reduce((m, l) => m + cash(l, 0, 9e15), 0) }; }).sort((a, b) => b.won.length - a.won.length || b.money - a.money || b.L.length - a.L.length);
+    const hours = [[8, 11], [11, 14], [14, 16], [16, 18], [18, 20], [20, 22]].map(([a, b]) => { const x = dials.filter(x => { const h = il(x.at).h; return h >= a && h < b; }); return { a, b, n: x.length, ok: x.filter(T).length }; });
+    const pays = ALL.filter(l => cash(l, from, to)), day = il(from).day, end = il(to - 1).day, was = ALL.filter(l => l.pay && book(l).start < day && !ended(l, plus(day, -1))), gone = ALL.filter(l => l.pay?.end && l.pay.end >= day && l.pay.end <= end), lost = {}; gone.forEach(l => { const w = l.pay.why || 'לא נרשמה'; (lost[w] ||= []).push(l); });
+    const stay = payers(ALL).map(l => sub(l, to - 1).months), live = ALL.filter(l => liveOn(l, end)), sets = of('set').map(x => x.l).filter((l, i, a) => a.indexOf(l) == i), held = sets.filter(l => l.log.some(x => x.k == 'talk' && x.at > l.log.find(y => y.k == 'set' && inn(y)).at));
+    return { money: pays.reduce((s, l) => s + cash(l, from, to), 0), pays, won, came, talked, talkedWon: talked.filter(isWon), offered, offeredWon: offered.filter(isWon), funnel, dials: dials.length, talks: talks.length, offers: talks.filter(x => x.price).length, sets, held, wait: wait.length ? Math.round(wait[wait.length >> 1]) : null, fast: wait.filter(x => x <= 5).length, waits: wait.length,
+      days: avg(won.map(l => (l.won.at - l.at) / DAY)), fus: avg(won.map(l => { const t = first(l, T); return l.log.filter(x => x.at > t.at && x.at < l.won.at && ['msg', 'talk', 'noans'].includes(x.k)).length; })), perTalk: talks.length ? Math.round(won.reduce((s, l) => s + (l.pay ? book(l).price[0].sum : 0), 0) / talks.length) : null,
+      why: Object.values(why).map(w => ({ t: w.t, L: [...w.L], back: [...w.L].filter(isWon).length })).sort((a, b) => b.L.length - a.L.length), src, hours, live, mrr: mrrOn(ALL, end), was, gone, goneWas: gone.filter(l => was.includes(l)), lost: Object.entries(lost).sort((a, b) => b[1].length - a[1].length), stay: avg(stay) };
+  }
   /* ok = nothing is forgotten */
   const ok = l => open(l) ? !!l.next && Number.isFinite(l.next.at) : !l.next;
-  const api = { ST, OPEN, WHY, SRC, RULES, STEPS, il, at, plus, gap, slot, add, tel, twin, noAnswer, meet, sent, result, step, left, paid, stop, owes, dueOf, never, reopen, queue, reminders, numbers, today, month, ok, open };
+  const api = { ST, OPEN, WHY, SRC, RULES, STEPS, stepsOf, ENDW, HOW, HEAT, PER, VIEWS, FAR, il, at, plus, gap, slot, add, tel, twin, noAnswer, meet, sent, result, close, step, left, paid, waive, refund, freeze, thaw, reprice, stop, owes, due, dueOf, book, priceOn, got, cur, settled, sub, subs, cell, monthOn, mrrOn, liveOn, cash, touched, stageAt, inStage, stuck, overdue, heard, fits, span, spans, stats, never, reopen, queue, reminders, numbers, today, month, ok, open };
   if (typeof module != 'undefined') module.exports = api; else root.R = api;
 })(this);
