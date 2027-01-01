@@ -91,6 +91,8 @@ function Coach(changed, hold) {
     get ver() { return ver; }, report(id, o) { const x = { id: rnd(16), c: id, at: Date.now(), ...o }; put([x]); Q.push(x); keep(); sync(); },
     async logout(e) { const t = s; s = S = B = null; Q = []; push = {}; who = {}; clearTimeout(timer); store.del(K); try { await call({ a: 'logout', s: t, e }); } catch { } },
     token: () => rnd(40),
+    /* the sales part asks through here, with the same login */
+    async ask(b) { if (!s) throw { code: 'auth' }; try { return await call({ ...b, s }); } catch (e) { if (e.code == 'auth') { s = null; state = 'login'; changed(); } throw e; } },
     async create(c) { const r = await call({ a: 'create', s, c: out(ids(c)) }); const n = inn(r.c); if (!B.C.some(x => x.id == n.id)) { B.C.push(copy(n)); S.C.push(n); } keep(); },
     async link(id) { const r = await call({ a: 'link', s, id, token: rnd(40) }), t = r.c.token; [S, B].forEach(o => o.C.find(c => c.id == id).token = t); if (push.on) delete push.on[id]; keep(); },
     async del(id) { await call({ a: 'del', s, id, sure: true }).catch(e => { if (e.code != 'nobody') throw e; }); /* already gone: an answer that was lost, or another device */ [S, B].forEach(o => o.C = o.C.filter(c => c.id != id)); keep(); }
