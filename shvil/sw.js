@@ -1,5 +1,5 @@
 /* Runs in the background of the phone: shows notifications, and keeps a copy of the pages so they open without internet. */
-const BOX = 'shvil-3', FILES = ['./', 'coach.html', 'app.css', 'config.js', 'logic.js', 'data.js', 'method.js', 'sync.js', 'push.js', 'app.js', 'icon.png', '../assets/aviv.png'];
+const BOX = 'shvil-4', FILES = ['./', 'coach.html', 'app.css', 'config.js', 'logic.js', 'data.js', 'method.js', 'sync.js', 'push.js', 'app.js', 'icon.png', '../assets/aviv.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(BOX).then(c => Promise.allSettled(FILES.map(f => c.add(new Request(f, { cache: 'reload' })))))); });
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('shvil-') && k != BOX) await caches.delete(k); await self.clients.claim(); })()));
 /* The newest version always wins. The copy is used only when there is no internet, or when it is very slow. */
