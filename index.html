@@ -320,6 +320,12 @@
   }
   .form textarea { min-height: 90px; resize: vertical; }
   .form .btn { justify-content: center; width: 100%; }
+  .form .err { color: #ffd9a8; font-size: 16px; font-weight: 500; }
+  .form .err:empty, .form .sent:empty { display: none; }
+  .form [aria-invalid="true"] { border-color: #ffb45e; }
+  .form input[type="tel"] { text-align: right; }
+  .form .sent { margin: 0; padding: 14px 16px; border-radius: 10px; background: var(--green); color: var(--white); font-weight: 500; }
+  .form .trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .next { list-style: none; padding: 0; margin: 28px auto 0; max-width: 520px; display: grid; gap: 10px; text-align: right; }
   .next li { display: flex; align-items: center; gap: 14px; color: #dfe7e1; }
   .next b {
@@ -681,10 +687,14 @@
     <h2>מוכן להפסיק להתחיל מחדש כל חודש?</h2>
     <p class="lead">שיחת היכרות קצרה של 15 דקות, בלי עלות ובלי התחייבות. נבדוק יחד אם זה מתאים לך ואיך יוצאים לדרך.</p>
     <form class="form" id="lead-form" novalidate>
-      <label><span>שם</span><input type="text" id="f-name" name="fullname" autocomplete="given-name" required></label>
-      <label><span>מה הכי עוצר אותך היום? <small>(לא חובה)</small></span><textarea id="f-block" name="block" rows="3"></textarea></label>
+      <label><span>שם</span><input type="text" id="f-name" name="fullname" autocomplete="name" maxlength="60" required aria-describedby="e-name"><span class="err" id="e-name"></span></label>
+      <label><span>טלפון</span><input type="tel" id="f-phone" name="phone" autocomplete="tel" inputmode="tel" dir="ltr" maxlength="25" required aria-describedby="e-phone"><span class="err" id="e-phone"></span></label>
+      <label><span>מה הכי עוצר אותך היום? <small>(לא חובה)</small></span><textarea id="f-block" name="block" rows="3" maxlength="300"></textarea></label>
+      <div class="trap" aria-hidden="true"><label>אתר<input type="text" name="site" tabindex="-1" autocomplete="off"></label></div>
       <button class="btn" type="submit"><svg aria-hidden="true"><use href="#wa"/></svg>אביב, בוא נדבר</button>
       <p class="note" style="color:#b9c8be;margin:0">הלחיצה תפתח את וואטסאפ עם הודעה מוכנה אליי</p>
+      <p class="sent" id="sent" role="status"></p>
+      <p class="note" style="color:#b9c8be;margin:0">הפרטים נשמרים אצלי כדי שאחזור אליך. <a href="privacy.html" style="color:inherit">מדיניות פרטיות</a></p>
     </form>
     <ol class="next">
       <li><b>1</b><span>שולחים לי הודעה בוואטסאפ</span></li>
@@ -707,6 +717,7 @@
   <svg aria-hidden="true"><use href="#wa"/></svg>
 </a>
 
+<script src="shvil/config.js"></script>
 <script>
   const WA = "972543963175";
   const waLink = (text) => "https://wa.me/" + WA + "?text=" + encodeURIComponent(text);
@@ -723,13 +734,44 @@
   document.getElementById("lead-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.target;
-    const name = f.fullname.value.trim();
-    if (!name) { f.fullname.focus(); return; }
+    const name = f.fullname.value.trim(), phone = f.phone.value.trim();
+    const bad = (input, text) => {
+      document.getElementById(input.getAttribute("aria-describedby")).textContent = text;
+      text ? input.setAttribute("aria-invalid", "true") : input.removeAttribute("aria-invalid");
+      return !!text;
+    };
+    const noName = bad(f.fullname, name ? "" : "חסר שם");
+    const noPhone = bad(f.phone, okPhone(phone) ? "" : phone ? "המספר לא נראה תקין" : "חסר טלפון");
+    if (noName || noPhone) { (noName ? f.fullname : f.phone).focus(); return; }
     let msg = "היי אביב, אני " + name + ". קראתי על 'שביל ההתמדה' ואשמח לבדוק התאמה.";
     const block = f.block.value.trim();
     if (block) msg += "\nמה עוצר אותי היום: " + block;
     window.open(waLink(msg), "_blank", "noopener");
+    save({ a: "lead", name, phone, block, w: f.site.value });
   });
+
+  /* the same rule as on the server */
+  function okPhone(t) {
+    const d = t.replace(/\D/g, "").replace(/^00/, "");
+    const il = d.startsWith("972") ? "0" + d.slice(3).replace(/^0/, "") : d;
+    return /^0(5\d{8}|[2-9]\d{7,8})$/.test(il) || (/^(\+|00)/.test(t) && !d.startsWith("972") && /^[1-9]\d{7,14}$/.test(d));
+  }
+
+  /* Kept with Aviv too, so nobody is lost when the WhatsApp message was not sent. keepalive: it goes out even when WhatsApp takes over the screen. */
+  async function save(body) {
+    const sent = document.getElementById("sent");
+    sent.textContent = "שומר את הפרטים...";
+    for (let i = 0; i < 3; i++) {
+      try {
+        const r = await fetch(window.CONFIG.api, { method: "POST", body: JSON.stringify(body), keepalive: true });
+        const o = await r.json();
+        if (o.ok) { sent.textContent = "הפרטים אצלי. נשאר רק ללחוץ \"שלח\" בוואטסאפ."; return; }
+        if (o.err !== "server" && o.err !== "busy") break;
+      } catch (x) {}
+      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+    }
+    sent.textContent = "הפרטים לא נשמרו כאן. כדי שאחזור אליך, שלח לי את ההודעה בוואטסאפ.";
+  }
 
   document.querySelectorAll(".plot svg[data-series]").forEach((svg) => {
     const vals = svg.dataset.series.split(",").map(Number);
