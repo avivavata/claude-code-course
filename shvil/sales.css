@@ -24,7 +24,7 @@
 @media(prefers-reduced-motion:no-preference){.pop{animation:in .28s ease-out}@keyframes in{from{transform:translateY(8px)}}}
 /* ---------- the big version: lists, board, table, subscriptions, numbers. One hue for data, red only for late ---------- */
 .selling .wrap.full{max-width:1180px}.selling .head .wrap{max-width:1180px}.selling .wrap.wide{max-width:1180px}
-.selling .sub{grid-template-columns:repeat(4,1fr) 46px}.selling .sub .cog{display:grid;place-items:center;padding:0}.selling .cog svg{width:24px}.selling .line h1{min-width:0}.selling .gold{background:var(--gold);color:var(--deep)}
+.selling .sub{grid-template-columns:repeat(4,1fr) 52px}.selling .sub .cog{display:grid;place-items:center;align-content:center;gap:1px;padding:0}.selling .cog svg{width:22px;height:22px}.selling .cog small{font-size:13px;line-height:1.1;color:inherit;opacity:1}.selling .line h1{min-width:0}.selling .gold{background:var(--gold);color:var(--deep)}
 .selling svg.ic2,.selling .ico svg,.selling .quick svg{fill:currentColor}
 /* checklists */
 .selling .prebox{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:4px 18px}.selling .prebox summary{display:flex;justify-content:space-between;align-items:center;min-height:52px;text-decoration:none;font-size:18px}.selling .prebox summary span{color:var(--soft);font-weight:700;font-size:16px}.selling .prebox.all summary span{color:var(--ok);font-size:20px}.selling .prebox .col{padding:4px 0 16px}
